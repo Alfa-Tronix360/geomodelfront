@@ -29,7 +29,8 @@ const FORM_VAZIO: FormLaboratorio = {
   acreditacao: "", activo: true,
 };
 
-export default function LaboratoriesPage() {
+/** `embutido`: mostrado dentro do menu Catálogos (F2-02), sem o cabeçalho de página. */
+export default function LaboratoriesPage({ embutido = false }: { embutido?: boolean } = {}) {
   const { pode } = useAuth();
   const toast = useToast();
   const [pesquisa, setPesquisa] = useState("");
@@ -213,17 +214,25 @@ export default function LaboratoriesPage() {
   ];
 
   return (
-    <div className="page">
-      <PageHeader
-        eyebrow="Laboratório"
-        titulo="Laboratórios"
-        sub="Rede de laboratórios acreditados, contactos e capacidade analítica associada à empresa."
-        acoes={
-          pode("laboratories", "create") && (
+    <div className={embutido ? "stack" : "page"}>
+      {embutido ? (
+        pode("laboratories", "create") && (
+          <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn--primary" onClick={abrirNovo}><Plus size={16} /> Novo laboratório</button>
-          )
-        }
-      />
+          </div>
+        )
+      ) : (
+        <PageHeader
+          eyebrow="Catálogos"
+          titulo="Laboratórios"
+          sub="Rede de laboratórios acreditados, contactos e capacidade analítica associada à empresa."
+          acoes={
+            pode("laboratories", "create") && (
+              <button className="btn btn--primary" onClick={abrirNovo}><Plus size={16} /> Novo laboratório</button>
+            )
+          }
+        />
+      )}
 
       <div className="grid grid--kpis">
         <Kpi rotulo="Laboratórios" valor={dados?.total ?? 0} icone={<Microscope size={18} />} rodape="Total na selecção" />

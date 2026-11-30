@@ -8,12 +8,13 @@ import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
 import type { Auditoria, Dashboard, Pagina, Projecto } from "@/app/services/types";
 import {
-  formatarArea, formatarCompacto, formatarData, formatarMetros, formatarNumero,
+  formatarArea, formatarData, formatarMetalPorCommodity, formatarMetros, formatarNumero,
   formatarToneladas, percentagem, rotuloAccao, rotuloEntidade, tempoRelativo,
 } from "@/app/services/format";
 import { Card, CardBody, CardHead, EmptyState, ErrorBox, Kpi, Loading, PageHeader } from "@/app/components/ui";
 import { BarList, Donut } from "@/app/components/charts";
 import { ProjectMap } from "@/app/components/ProjectMap";
+import { FunilAlvos } from "@/app/components/AlvosDoProjecto";
 
 const CORES_ESTADO: Record<string, string> = {
   planeado: "#38bdf8",
@@ -100,14 +101,14 @@ export default function DashboardPage() {
               valor={formatarNumero(dados?.amostras)}
               icone={<FlaskConical size={18} />}
               variante="info"
-              rodape={<>{formatarNumero(dados?.resultados_laboratoriais)} resultados · {formatarNumero(dados?.resultados_validados)} validados</>}
+              rodape={<>{formatarNumero(dados?.amostras_analisadas)} analisadas · {formatarNumero(dados?.resultados_laboratoriais)} resultados ({formatarNumero(dados?.resultados_validados)} validados)</>}
             />
             <Kpi
               rotulo="Tonelagem estimada"
               valor={formatarToneladas(dados?.tonelagem_total)}
               icone={<Gem size={18} />}
               variante="success"
-              rodape={<>{formatarNumero(dados?.estimativas)} estimativa(s) · {formatarCompacto(dados?.metal_contido_total)} metal contido</>}
+              rodape={<>{formatarNumero(dados?.estimativas)} estimativa(s) · {formatarToneladas(dados?.tonelagem_validada)} validadas · {formatarMetalPorCommodity(dados?.metal_por_commodity)}</>}
             />
           </div>
 
@@ -137,11 +138,19 @@ export default function DashboardPage() {
                 </CardBody>
               </Card>
 
+              {(dados?.funil_alvos?.anomalias ?? 0) > 0 && (
+                <Card>
+                  <CardHead titulo="Funil de alvos" hint="Anomalias → testadas → kimberlitos → mineralizados" />
+                  <CardBody><FunilAlvos funil={dados?.funil_alvos} /></CardBody>
+                </Card>
+              )}
+
               <Card>
-                <CardHead titulo="Pipeline de dados" hint="Do registo à validação" />
+                <CardHead titulo="Pipeline de dados" hint="Do registo à validação — mesmos números do projecto e de Recursos" />
                 <CardBody>
                   <div className="stack" style={{ gap: 14 }}>
                     <Pipeline rotulo="Amostras" valor={dados?.amostras ?? 0} total={Math.max(dados?.amostras ?? 0, 1)} cor="#14b8a6" />
+                    <Pipeline rotulo="Amostras analisadas" valor={dados?.amostras_analisadas ?? 0} total={Math.max(dados?.amostras ?? 0, 1)} cor="#0ea5e9" />
                     <Pipeline rotulo="Resultados" valor={dados?.resultados_laboratoriais ?? 0} total={Math.max(dados?.resultados_laboratoriais ?? 0, 1)} cor="#38bdf8" />
                     <Pipeline
                       rotulo="Resultados validados"
@@ -188,8 +197,11 @@ export default function DashboardPage() {
                       <div className="activity__item" key={registo.id}>
                         <span className="activity__dot"><Activity size={15} /></span>
                         <div className="activity__body">
-                          <strong>{rotuloAccao(registo.accao)} {rotuloEntidade(registo.entidade).toLowerCase()}</strong>
-                          <span>{registo.ip ? `IP ${registo.ip}` : "Registo de auditoria"}</span>
+                          <strong>
+                            {rotuloAccao(registo.accao)} {rotuloEntidade(registo.entidade).toLowerCase()}
+                            {registo.entidade_codigo ? ` ${registo.entidade_codigo}` : ""}
+                          </strong>
+                          <span>{registo.user_nome ?? "Sistema"}{registo.ip ? ` · IP ${registo.ip}` : ""}</span>
                         </div>
                         <span className="activity__time">{tempoRelativo(registo.criado_em)}</span>
                       </div>

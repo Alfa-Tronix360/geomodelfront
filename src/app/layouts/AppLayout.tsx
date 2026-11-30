@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity, Building2, ChevronDown, Cuboid, FlaskConical,
-  FolderKanban, Gem, LayoutDashboard, LogOut, Menu, Microscope, Moon, Mountain,
+  Activity, BookMarked, Building2, ChevronDown, Cuboid, FlaskConical,
+  FolderKanban, Gem, LayoutDashboard, LogOut, Menu, Moon, Mountain,
   ScrollText, Search, Settings, ShieldCheck, Sun, Upload, Users, X,
   type LucideIcon,
 } from "lucide-react";
@@ -40,7 +40,6 @@ const MENU: GrupoMenu[] = [
   {
     titulo: "Laboratório",
     itens: [
-      { titulo: "Laboratórios", caminho: "/laboratorios", modulo: "laboratories", icone: Microscope },
       { titulo: "Resultados", caminho: "/resultados", modulo: "assays", icone: Activity },
     ],
   },
@@ -53,7 +52,11 @@ const MENU: GrupoMenu[] = [
   },
   {
     titulo: "Dados",
-    itens: [{ titulo: "Importação", caminho: "/importacao", modulo: "imports", icone: Upload }],
+    itens: [
+      { titulo: "Importação", caminho: "/importacao", modulo: "imports", icone: Upload },
+      // F2-01 / M-12: menu Catálogos (dados mestre), separado de Definições
+      { titulo: "Catálogos", caminho: "/catalogos", modulo: "catalogs", icone: BookMarked },
+    ],
   },
   {
     titulo: "Administração",

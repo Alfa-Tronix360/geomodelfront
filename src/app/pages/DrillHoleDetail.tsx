@@ -8,10 +8,10 @@ import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
 import type {
-  Amostra, FuroDetalhe, Intervalo, Litologia, Pagina, Projecto, Survey, Trajectoria,
+  Amostra, FuroDetalhe, Intervalo, Litologia, Pagina, Survey, Trajectoria,
 } from "@/app/services/types";
 import {
-  formatarData, formatarMetros, formatarNumero, rotuloEstado,
+  formatarData, formatarMetros, formatarNumero, rotuloEstado, hojeISO,
 } from "@/app/services/format";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
@@ -20,6 +20,7 @@ import {
 } from "@/app/components/ui";
 import { useToast } from "@/app/components/Toast";
 import { Cena3D } from "@/app/components/Cena3D";
+import { useCatalogo } from "@/app/services/catalogos";
 
 interface FormSurvey {
   profundidade: string;
@@ -71,12 +72,14 @@ export default function DrillHoleDetailPage() {
   const traj = useFetch<Trajectoria>(() => api.get(`/drill-holes/${id}/trajectory`), [id]);
   const amostras = useFetch<Pagina<Amostra>>(() => api.get(`/samples?drill_hole_id=${id}&limit=100`), [id]);
   const litologias = useFetch<Litologia[]>(() => api.get("/lithologies"), []);
+  const alteracoes = useCatalogo("alteracao"); // F2-05
 
   const f = furo.dados;
-  const projecto = useFetch<Projecto>(
-    () => (f ? api.get(`/projects/${f.project_id}`) : Promise.reject(new Error("Sem projecto"))),
-    [f?.project_id],
-  );
+  // F1-09: o projecto vem no próprio furo (projecto_codigo/nome) — não há "Projecto —" enquanto carrega
+  const nomeProjecto = f?.projecto_codigo ? `${f.projecto_codigo} · ${f.projecto_nome ?? ""}` : null;
+  /** Contagem só depois de os dados chegarem; até lá mostra "…" em vez de um 0 enganador. */
+  const contagem = (lista: unknown[] | null | undefined, porOmissao?: number) =>
+    lista ? lista.length : porOmissao ?? null;
 
   const mapaLitologias = useMemo(() => {
     const mapa = new Map<string, Litologia>();
@@ -354,7 +357,7 @@ export default function DrillHoleDetailPage() {
       </div>
 
       <PageHeader
-        eyebrow={projecto.dados ? `${projecto.dados.codigo} · ${projecto.dados.nome}` : "Sondagem"}
+        eyebrow={nomeProjecto ?? "Sondagem"}
         titulo={f.nome ?? f.codigo}
         sub={
           <span className="row" style={{ gap: 10 }}>
@@ -375,11 +378,15 @@ export default function DrillHoleDetailPage() {
       <div className="grid grid--kpis">
         <InfoBox rotulo="Profundidade final">{formatarMetros(f.profundidade_final)}</InfoBox>
         <InfoBox rotulo="Profundidade prevista">{formatarMetros(f.profundidade_prevista)}</InfoBox>
-        <InfoBox rotulo="Surveys">{formatarNumero(f.num_surveys)}</InfoBox>
-        <InfoBox rotulo="Intervalos">{formatarNumero(f.num_intervalos)}</InfoBox>
-        <InfoBox rotulo="Amostras">{formatarNumero(f.num_amostras)}</InfoBox>
-        <InfoBox rotulo="Comprimento 3D">{formatarMetros(traj.dados?.comprimento)}</InfoBox>
+        <InfoBox rotulo="Surveys">{formatarNumero(contagem(surveys.dados, f.num_surveys))}</InfoBox>
+        <InfoBox rotulo="Intervalos">{formatarNumero(contagem(intervalos.dados, f.num_intervalos))}</InfoBox>
+        <InfoBox rotulo="Amostras">{formatarNumero(amostras.dados?.total ?? f.num_amostras)}</InfoBox>
+        <InfoBox rotulo="Comprimento 3D">{traj.carregando && !traj.dados ? "…" : formatarMetros(traj.dados?.comprimento)}</InfoBox>
       </div>
+
+      {(f.avisos ?? []).map((aviso) => (
+        <div key={aviso} className="alert alert--warn">{aviso}</div>
+      ))}
 
       <Tabs
         activo={aba}
@@ -401,7 +408,9 @@ export default function DrillHoleDetailPage() {
               <CardBody>
                 <dl className="detail-list">
                   <DetailRow rotulo="Código">{f.codigo}</DetailRow>
-                  <DetailRow rotulo="Projecto">{projecto.dados ? `${projecto.dados.codigo} · ${projecto.dados.nome}` : "—"}</DetailRow>
+                  <DetailRow rotulo="Projecto">
+                    {nomeProjecto ? <Link to={`/projectos/${f.project_id}`} style={{ color: "var(--primary)", fontWeight: 600 }}>{nomeProjecto}</Link> : "—"}
+                  </DetailRow>
                   <DetailRow rotulo="Tipo">{rotuloEstado(f.tipo)}</DetailRow>
                   <DetailRow rotulo="Estado"><EstadoBadge estado={f.estado} /></DetailRow>
                   <DetailRow rotulo="Coordenadas">
@@ -410,6 +419,11 @@ export default function DrillHoleDetailPage() {
                       : f.x !== null && f.y !== null
                         ? `X ${f.x} · Y ${f.y} · Z ${f.z ?? "—"}`
                         : "Não indicadas"}
+                  </DetailRow>
+                  <DetailRow rotulo="Sistema de coordenadas">{f.sistema_coordenadas ?? "—"}</DetailRow>
+                  <DetailRow rotulo="Levantamento do colar">{f.metodo_levantamento ?? "—"}</DetailRow>
+                  <DetailRow rotulo="Alvo / anomalia">
+                    {f.alvo_codigo ? <Link to={`/projectos/${f.project_id}`} style={{ color: "var(--primary)", fontWeight: 600 }}>{f.alvo_codigo}</Link> : "—"}
                   </DetailRow>
                   <DetailRow rotulo="Azimute / inclinação">{f.azimute ?? "—"}° / {f.inclinacao ?? "—"}°</DetailRow>
                   <DetailRow rotulo="Profundidade prevista">{formatarMetros(f.profundidade_prevista)}</DetailRow>
@@ -428,9 +442,11 @@ export default function DrillHoleDetailPage() {
             </Card>
 
             <Card>
-              <CardHead titulo="Coluna litológica" hint={`${intervalos.dados?.length ?? 0} intervalo(s) registados`} />
+              <CardHead titulo="Coluna litológica" hint={intervalos.dados ? `${intervalos.dados.length} intervalo(s) registados` : "A carregar intervalos…"} />
               <CardBody>
-                <ColunaLitologica intervalos={intervalos.dados ?? []} mapa={mapaLitologias} comprimento={comprimento} />
+                {intervalos.dados
+                  ? <ColunaLitologica intervalos={intervalos.dados} mapa={mapaLitologias} comprimento={comprimento} />
+                  : <Loading texto="A carregar intervalos…" />}
               </CardBody>
             </Card>
           </div>
@@ -445,11 +461,13 @@ export default function DrillHoleDetailPage() {
             <Card>
               <CardHead titulo="Progresso" hint="Estado dos dados associados" />
               <CardBody>
+                {!surveys.dados || !intervalos.dados || !amostras.dados ? <Loading texto="A carregar dados do furo…" /> : (
                 <div className="stack" style={{ gap: 13 }}>
                   <Indicador rotulo="Surveys registados" valor={surveys.dados?.length ?? 0} total={Math.max(3, surveys.dados?.length ?? 0)} />
                   <Indicador rotulo="Intervalos descritos" valor={intervalos.dados?.length ?? 0} total={Math.max(5, intervalos.dados?.length ?? 0)} />
                   <Indicador rotulo="Amostras recolhidas" valor={amostras.dados?.total ?? 0} total={Math.max(8, amostras.dados?.total ?? 0)} />
                 </div>
+                )}
               </CardBody>
             </Card>
           </div>
@@ -597,10 +615,23 @@ export default function DrillHoleDetailPage() {
             <Field label="Litologia">
               <select className="select" value={formIntervalo.lithology_id} onChange={(e) => setFormIntervalo({ ...formIntervalo, lithology_id: e.target.value })}>
                 <option value="">Sem litologia</option>
-                {litologias.dados?.map((litologia) => <option key={litologia.id} value={litologia.id}>{litologia.codigo} · {litologia.nome}</option>)}
+                {litologias.dados?.filter((l) => l.activo || l.id === formIntervalo.lithology_id)
+                  .map((litologia) => <option key={litologia.id} value={litologia.id}>{litologia.codigo} · {litologia.nome}</option>)}
               </select>
             </Field>
-            <Field label="Alteração"><input className="input" value={formIntervalo.alteracao} onChange={(e) => setFormIntervalo({ ...formIntervalo, alteracao: e.target.value })} /></Field>
+            <Field label="Alteração" hint="Do catálogo de tipos de alteração">
+              {(alteracoes.dados ?? []).length > 0 ? (
+                <select className="select" value={formIntervalo.alteracao} onChange={(e) => setFormIntervalo({ ...formIntervalo, alteracao: e.target.value })}>
+                  <option value="">Sem alteração</option>
+                  {(alteracoes.dados ?? []).map((a) => <option key={a.id} value={a.nome}>{a.nome}</option>)}
+                  {formIntervalo.alteracao && !(alteracoes.dados ?? []).some((a) => a.nome === formIntervalo.alteracao) && (
+                    <option value={formIntervalo.alteracao}>{formIntervalo.alteracao} (fora do catálogo)</option>
+                  )}
+                </select>
+              ) : (
+                <input className="input" value={formIntervalo.alteracao} onChange={(e) => setFormIntervalo({ ...formIntervalo, alteracao: e.target.value })} />
+              )}
+            </Field>
             <Field label="Recuperação (%)"><input className="input" type="number" min="0" max="100" step="0.1" value={formIntervalo.recuperacao_pct} onChange={(e) => setFormIntervalo({ ...formIntervalo, recuperacao_pct: e.target.value })} /></Field>
             <Field label="RQD (%)"><input className="input" type="number" min="0" max="100" step="0.1" value={formIntervalo.rqd_pct} onChange={(e) => setFormIntervalo({ ...formIntervalo, rqd_pct: e.target.value })} /></Field>
             <Field label="Descrição" className="span-2"><textarea className="textarea" value={formIntervalo.descricao} onChange={(e) => setFormIntervalo({ ...formIntervalo, descricao: e.target.value })} /></Field>
@@ -633,7 +664,7 @@ export default function DrillHoleDetailPage() {
             </Field>
             <Field label="Profundidade final (m)"><input className="input" type="number" min="0" step="0.1" value={formEdicao.profundidade_final} onChange={(e) => setFormEdicao({ ...formEdicao, profundidade_final: e.target.value })} /></Field>
             <Field label="Data de início"><input className="input" type="date" value={formEdicao.data_inicio} onChange={(e) => setFormEdicao({ ...formEdicao, data_inicio: e.target.value })} /></Field>
-            <Field label="Data de fim"><input className="input" type="date" value={formEdicao.data_fim} onChange={(e) => setFormEdicao({ ...formEdicao, data_fim: e.target.value })} /></Field>
+            <Field label="Data de fim" hint="Não pode ser futura"><input className="input" type="date" max={hojeISO()} value={formEdicao.data_fim} onChange={(e) => setFormEdicao({ ...formEdicao, data_fim: e.target.value })} /></Field>
             <Field label="Sonda" className="span-2"><input className="input" value={formEdicao.sonda} onChange={(e) => setFormEdicao({ ...formEdicao, sonda: e.target.value })} /></Field>
             <Field label="Notas" className="span-2"><textarea className="textarea" value={formEdicao.notas} onChange={(e) => setFormEdicao({ ...formEdicao, notas: e.target.value })} /></Field>
           </div>

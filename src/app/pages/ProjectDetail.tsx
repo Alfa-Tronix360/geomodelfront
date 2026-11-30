@@ -8,12 +8,18 @@ import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
 import type {
-  Amostra, AreaProjecto, Estimativa, Furo, Litologia, Modelo, Pagina, Projecto,
+  Alvo, Amostra, AreaProjecto, Dashboard, Estimativa, Furo, GeometriaImportada, GeoJSON, Litologia, Modelo,
+  OpcoesAlvo, Pagina, Projecto,
 } from "@/app/services/types";
+import { ImportarGeometria } from "@/app/components/ImportarGeometria";
+import { AlvosDoProjecto } from "@/app/components/AlvosDoProjecto";
+import { DiamantesDoProjecto } from "@/app/components/DiamantesDoProjecto";
+import { QaqcDoProjecto } from "@/app/components/QaqcDoProjecto";
 import {
-  corMineral, formatarArea, formatarData, formatarMetal, formatarMetros, formatarNumero,
-  formatarToneladas, rotuloEstado,
+  corMineral, formatarArea, formatarData, formatarMetal, formatarMetalPorCommodity, formatarMetros,
+  formatarNumero, formatarToneladas, percentagem, rotuloEstado,
 } from "@/app/services/format";
+import { opcoesMinerais, useCatalogo } from "@/app/services/catalogos";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
   ErrorBox, EstadoBadge, Field, InfoBox, Loading, Modal, PageHeader, Progress, Tabs,
@@ -54,7 +60,10 @@ export default function ProjectDetailPage() {
     codigo: "", nome: "", descricao: "", mineral: "", concessao: "", provincia: "",
     municipio: "", area_km2: "", estado: "planeado", data_inicio: "", data_fim: "",
   });
-  const [formArea, setFormArea] = useState({ nome: "", descricao: "", area_km2: "" });
+  const [formArea, setFormArea] = useState<{ nome: string; descricao: string; area_km2: string; geometria: GeoJSON | null }>(
+    { nome: "", descricao: "", area_km2: "", geometria: null });
+  const [modalPoligono, setModalPoligono] = useState(false);
+  const [poligono, setPoligono] = useState<GeometriaImportada | null>(null);
 
   const projecto = useFetch<Projecto>(() => api.get(`/projects/${id}`), [id]);
   const areas = useFetch<AreaProjecto[]>(() => api.get(`/projects/${id}/areas`), [id]);
@@ -63,10 +72,15 @@ export default function ProjectDetailPage() {
   const modelos = useFetch<Pagina<Modelo>>(() => api.get(`/models?project_id=${id}&limit=50`), [id]);
   const recursos = useFetch<Pagina<Estimativa>>(() => api.get(`/resources?project_id=${id}&limit=50`), [id]);
   const litologias = useFetch<Litologia[]>(() => api.get("/lithologies"), []);
+  const minerais = useCatalogo("mineral");
+  // Fase 3: alvos do projecto e listas de origem/estado/prioridade
+  const alvos = useFetch<Pagina<Alvo>>(() => api.get(`/targets?project_id=${id}&limit=500`), [id]);
+  const opcoesAlvo = useFetch<OpcoesAlvo>(() => api.get("/targets/opcoes"), []);
+  // F1-04: KPI do projecto vêm da mesma consulta do Dashboard e de Recursos
+  const ind = useFetch<Dashboard>(() => api.get(`/projects/${id}/indicadores`), [id], { manterDados: true });
 
   const p = projecto.dados;
-  const totalTonelagem = (recursos.dados?.items ?? []).reduce((soma, r) => soma + (r.tonelagem ?? 0), 0);
-  const totalMetal = (recursos.dados?.items ?? []).reduce((soma, r) => soma + (r.metal_contido ?? 0), 0);
+  const i = ind.dados;
 
   function recarregarTudo() {
     projecto.recarregar();
@@ -75,6 +89,7 @@ export default function ProjectDetailPage() {
     amostras.recarregar();
     modelos.recarregar();
     recursos.recarregar();
+    ind.recarregar();
   }
 
   function abrirEdicao() {
@@ -131,11 +146,32 @@ export default function ProjectDetailPage() {
         nome: formArea.nome.trim(),
         descricao: formArea.descricao.trim() || null,
         area_km2: formArea.area_km2 === "" ? null : Number(formArea.area_km2),
+        geometria: formArea.geometria,
       });
       toast.sucesso("Área criada.");
       setModalArea(false);
-      setFormArea({ nome: "", descricao: "", area_km2: "" });
+      setFormArea({ nome: "", descricao: "", area_km2: "", geometria: null });
       areas.recarregar();
+    } catch (e) {
+      setErroForm(mensagemErro(e));
+    } finally {
+      setAGravar(false);
+    }
+  }
+
+  async function gravarPoligono() {
+    if (!poligono) return;
+    setAGravar(true);
+    setErroForm("");
+    try {
+      await api.patch(`/projects/${id}`, {
+        geometria: poligono.geometria,
+        area_km2: poligono.area_km2,
+        sistema_coordenadas: poligono.sistema_coordenadas,
+      });
+      toast.sucesso("Polígono da concessão gravado.");
+      setModalPoligono(false);
+      projecto.recarregar();
     } catch (e) {
       setErroForm(mensagemErro(e));
     } finally {
@@ -217,7 +253,7 @@ export default function ProjectDetailPage() {
       ),
     },
     { chave: "ton", cabecalho: "Tonelagem", alinhar: "right", render: (r) => formatarToneladas(r.tonelagem) },
-    { chave: "metal", cabecalho: "Metal contido", alinhar: "right", render: (r) => formatarMetal(r.metal_contido) },
+    { chave: "metal", cabecalho: "Metal contido", alinhar: "right", render: (r) => formatarMetal(r.metal_contido, r.unidade_metal, r.commodity) },
     { chave: "estado", cabecalho: "Estado", render: (r) => <EstadoBadge estado={r.estado} /> },
     {
       chave: "acoes",
@@ -234,6 +270,7 @@ export default function ProjectDetailPage() {
                   await api.post(`/resources/${r.id}/validate`);
                   toast.sucesso("Estimativa validada.");
                   recursos.recarregar();
+                  ind.recarregar();
                 } catch (e) {
                   toast.erro(mensagemErro(e));
                 }
@@ -293,10 +330,10 @@ export default function ProjectDetailPage() {
       <div className="grid grid--kpis">
         <InfoBox rotulo="Área do projecto">{formatarArea(p.area_km2)}</InfoBox>
         <InfoBox rotulo="Sondagens">{formatarNumero(furos.dados?.total ?? 0)}</InfoBox>
-        <InfoBox rotulo="Amostras">{formatarNumero(amostras.dados?.total ?? 0)}</InfoBox>
+        <InfoBox rotulo="Amostras">{i ? formatarNumero(i.amostras) : "…"}</InfoBox>
         <InfoBox rotulo="Modelos 3D">{formatarNumero(modelos.dados?.total ?? 0)}</InfoBox>
-        <InfoBox rotulo="Tonelagem estimada">{formatarToneladas(totalTonelagem)}</InfoBox>
-        <InfoBox rotulo="Metal contido">{formatarMetal(totalMetal)}</InfoBox>
+        <InfoBox rotulo="Tonelagem estimada">{i ? formatarToneladas(i.tonelagem_total) : "…"}</InfoBox>
+        <InfoBox rotulo="Metal contido">{i ? formatarMetalPorCommodity(i.metal_por_commodity) : "…"}</InfoBox>
       </div>
 
       <Tabs
@@ -305,6 +342,10 @@ export default function ProjectDetailPage() {
         opcoes={[
           { id: "resumo", rotulo: "Resumo" },
           { id: "areas", rotulo: "Áreas", contagem: areas.dados?.length },
+          { id: "alvos", rotulo: "Alvos", contagem: alvos.dados?.total },
+          // F4-00: a camada de diamantes só aparece em projectos de diamantes
+          ...(p.tipo_commodity === "diamante" ? [{ id: "diamantes", rotulo: "Diamantes" }] : []),
+          { id: "qaqc", rotulo: "QA/QC" },
           { id: "sondagens", rotulo: "Sondagens", contagem: furos.dados?.total },
           { id: "vista3d", rotulo: "Vista 3D" },
           { id: "amostras", rotulo: "Amostras", contagem: amostras.dados?.total },
@@ -330,6 +371,7 @@ export default function ProjectDetailPage() {
                   <DetailRow rotulo="Concessão">{p.concessao ?? "—"}</DetailRow>
                   <DetailRow rotulo="Localização">{[p.municipio, p.provincia, p.pais].filter(Boolean).join(" · ")}</DetailRow>
                   <DetailRow rotulo="Área">{formatarArea(p.area_km2)}</DetailRow>
+                  <DetailRow rotulo="Sistema de coordenadas">{p.sistema_coordenadas ?? "—"}</DetailRow>
                   <DetailRow rotulo="Período">{formatarData(p.data_inicio)} — {formatarData(p.data_fim)}</DetailRow>
                   <DetailRow rotulo="Estado"><EstadoBadge estado={p.estado} /></DetailRow>
                   <DetailRow rotulo="Gestor">{p.gestor_id ? <span className="mono">{p.gestor_id.slice(0, 8)}…</span> : "Não atribuído"}</DetailRow>
@@ -355,23 +397,23 @@ export default function ProjectDetailPage() {
                   <div>
                     <div className="row" style={{ justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
                       <span>Sondagens concluídas</span>
-                      <strong>{furos.dados?.items.filter((f) => f.estado === "concluido").length ?? 0}/{furos.dados?.total ?? 0}</strong>
+                      <strong>{i ? `${i.sondagens_concluidas}/${i.sondagens}` : "…"}</strong>
                     </div>
-                    <Progress valor={furos.dados?.total ? ((furos.dados.items.filter((f) => f.estado === "concluido").length / furos.dados.total) * 100) : 0} />
+                    <Progress valor={i ? percentagem(i.sondagens_concluidas, i.sondagens) : 0} />
                   </div>
                   <div>
                     <div className="row" style={{ justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
                       <span>Amostras analisadas</span>
-                      <strong>{amostras.dados?.items.filter((a) => a.estado === "analisada").length ?? 0}/{amostras.dados?.total ?? 0}</strong>
+                      <strong>{i ? `${i.amostras_analisadas}/${i.amostras}` : "…"}</strong>
                     </div>
-                    <Progress valor={amostras.dados?.total ? ((amostras.dados.items.filter((a) => a.estado === "analisada").length / amostras.dados.total) * 100) : 0} />
+                    <Progress valor={i ? percentagem(i.amostras_analisadas, i.amostras) : 0} />
                   </div>
                   <div>
                     <div className="row" style={{ justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
                       <span>Modelos validados</span>
-                      <strong>{modelos.dados?.items.filter((m) => m.estado === "validado").length ?? 0}/{modelos.dados?.total ?? 0}</strong>
+                      <strong>{i ? `${i.modelos_validados}/${i.modelos_geologicos}` : "…"}</strong>
                     </div>
-                    <Progress valor={modelos.dados?.total ? ((modelos.dados.items.filter((m) => m.estado === "validado").length / modelos.dados.total) * 100) : 0} />
+                    <Progress valor={i ? percentagem(i.modelos_validados, i.modelos_geologicos) : 0} />
                   </div>
                 </div>
               </CardBody>
@@ -380,8 +422,18 @@ export default function ProjectDetailPage() {
 
           <div className="stack">
             <Card flush>
-              <CardHead titulo="Localização" hint="Geometria e enquadramento" />
-              <ProjectMap projetos={[p]} altura={300} />
+              <CardHead
+                titulo="Localização"
+                hint={p.geometria?.type === "Polygon" || p.geometria?.type === "MultiPolygon"
+                  ? `Polígono da concessão${p.sistema_coordenadas ? ` · origem ${p.sistema_coordenadas}` : ""}`
+                  : "Sem polígono da concessão"}
+                acoes={pode("projects", "edit") && (
+                  <button className="btn btn--secondary btn--sm" onClick={() => { setPoligono(null); setErroForm(""); setModalPoligono(true); }}>
+                    <MapPin size={14} /> Importar polígono
+                  </button>
+                )}
+              />
+              <ProjectMap projetos={[p]} alvos={alvos.dados?.items ?? []} altura={300} />
             </Card>
             <Card>
               <CardHead titulo="Litologias da empresa" hint={`${litologias.dados?.length ?? 0} tipo(s) registados`} />
@@ -408,7 +460,7 @@ export default function ProjectDetailPage() {
         <Card flush>
           <CardHead
             titulo="Áreas do projecto"
-            hint="Subdivisões operacionais e polígonos GeoJSON"
+            hint="Subdivisões operacionais; importe o polígono de cada área (SHP, KML ou GeoJSON)"
             acoes={pode("projects", "create") && <button className="btn btn--primary btn--sm" onClick={() => { setErroForm(""); setModalArea(true); }}><Plus size={14} /> Nova área</button>}
           />
           {areas.erro ? (
@@ -430,13 +482,25 @@ export default function ProjectDetailPage() {
                   </div>
                   {area.descricao && <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>{area.descricao}</p>}
                   <div className="divider" />
-                  <span className="muted" style={{ fontSize: 11 }}>{area.geometria ? "Geometria GeoJSON definida" : "Sem geometria"}</span>
+                  <span className="muted" style={{ fontSize: 11 }}>{area.geometria ? "Polígono definido" : "Sem polígono"}</span>
                 </div>
               ))}
             </div>
           )}
         </Card>
       )}
+
+      {aba === "alvos" && (
+        <AlvosDoProjecto
+          projectId={p.id}
+          alvos={{ dados: alvos.dados?.items ?? null, erro: alvos.erro, recarregar: alvos.recarregar }}
+          opcoes={opcoesAlvo.dados}
+          aoMudar={() => ind.recarregar()}
+        />
+      )}
+
+      {aba === "diamantes" && <DiamantesDoProjecto projectId={p.id} />}
+      {aba === "qaqc" && <QaqcDoProjecto projectId={p.id} />}
 
       {aba === "sondagens" && (
         <Card flush>
@@ -514,7 +578,7 @@ export default function ProjectDetailPage() {
         <Card flush>
           <CardHead
             titulo="Estimativas de recursos"
-            hint={`Tonelagem total ${formatarToneladas(totalTonelagem)} · metal ${formatarMetal(totalMetal)}`}
+            hint={i ? `Tonelagem ${formatarToneladas(i.tonelagem_total)} (validada ${formatarToneladas(i.tonelagem_validada)}) · metal ${formatarMetalPorCommodity(i.metal_por_commodity)}` : undefined}
             acoes={<button className="btn btn--primary btn--sm" onClick={() => navegar(`/recursos?projecto=${p.id}&novo=1`)}><Plus size={14} /> Nova estimativa</button>}
           />
           {recursos.erro ? (
@@ -546,7 +610,12 @@ export default function ProjectDetailPage() {
           <div className="form-grid">
             <Field label="Código" required><input className="input" value={form.codigo} onChange={(e) => setForm({ ...form, codigo: e.target.value })} /></Field>
             <Field label="Nome" required><input className="input" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></Field>
-            <Field label="Mineral"><input className="input" value={form.mineral} onChange={(e) => setForm({ ...form, mineral: e.target.value })} /></Field>
+            <Field label="Mineral principal">
+              <select className="select" value={form.mineral} onChange={(e) => setForm({ ...form, mineral: e.target.value })}>
+                <option value="">Seleccionar mineral…</option>
+                {opcoesMinerais(minerais.dados, form.mineral).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
             <Field label="Concessão"><input className="input" value={form.concessao} onChange={(e) => setForm({ ...form, concessao: e.target.value })} /></Field>
             <Field label="Província"><input className="input" value={form.provincia} onChange={(e) => setForm({ ...form, provincia: e.target.value })} /></Field>
             <Field label="Município"><input className="input" value={form.municipio} onChange={(e) => setForm({ ...form, municipio: e.target.value })} /></Field>
@@ -576,6 +645,36 @@ export default function ProjectDetailPage() {
           <Field label="Nome" required><input className="input" value={formArea.nome} onChange={(e) => setFormArea({ ...formArea, nome: e.target.value })} /></Field>
           <Field label="Área (km²)"><input className="input" type="number" min="0" step="0.01" value={formArea.area_km2} onChange={(e) => setFormArea({ ...formArea, area_km2: e.target.value })} /></Field>
           <Field label="Descrição"><textarea className="textarea" value={formArea.descricao} onChange={(e) => setFormArea({ ...formArea, descricao: e.target.value })} /></Field>
+          <ImportarGeometria
+            sistemaInicial={p.sistema_coordenadas}
+            aoImportar={(r) => setFormArea((f) => ({ ...f, geometria: r.geometria, area_km2: String(r.area_km2) }))}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        aberto={modalPoligono}
+        aoFechar={() => setModalPoligono(false)}
+        titulo="Polígono da concessão"
+        descricao="Importe o limite da concessão. Fica guardado em WGS84; o sistema de origem fica registado no projecto."
+        largo
+        rodape={
+          <>
+            <button className="btn btn--secondary" onClick={() => setModalPoligono(false)} disabled={aGravar}>Cancelar</button>
+            <button className="btn btn--primary" onClick={() => void gravarPoligono()} disabled={aGravar || !poligono}>
+              {aGravar ? "A gravar…" : "Gravar polígono"}
+            </button>
+          </>
+        }
+      >
+        <div className="stack">
+          {erroForm && <div className="alert alert--danger">{erroForm}</div>}
+          <ImportarGeometria sistemaInicial={p.sistema_coordenadas} aoImportar={setPoligono} />
+          {poligono && p.area_km2 !== null && Math.abs(poligono.area_km2 - p.area_km2) > 0.01 && (
+            <div className="alert alert--warn">
+              A área do projecto passa de {formatarArea(p.area_km2)} para {formatarArea(poligono.area_km2)} (calculada do polígono).
+            </div>
+          )}
         </div>
       </Modal>
 

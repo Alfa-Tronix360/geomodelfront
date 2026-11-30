@@ -18,10 +18,11 @@ export interface Utm {
   hemisferio: "N" | "S";
 }
 
-export function geoParaUtm(latitude: number, longitude: number): Utm | null {
+/** `zonaFixa`: calcula num fuso escolhido (o do sistema de coordenadas do catálogo). */
+export function geoParaUtm(latitude: number, longitude: number, zonaFixa?: number | null): Utm | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
   if (Math.abs(latitude) > 84 || Math.abs(longitude) > 180) return null;
-  const zona = Math.min(Math.floor((longitude + 180) / 6) + 1, 60);
+  const zona = zonaFixa ?? Math.min(Math.floor((longitude + 180) / 6) + 1, 60);
   const rad = Math.PI / 180;
   const fi = latitude * rad;
   const dl = longitude * rad - ((zona - 1) * 6 - 180 + 3) * rad;
@@ -44,4 +45,12 @@ export function geoParaUtm(latitude: number, longitude: number): Utm | null {
 /** Caixa aproximada de Angola (incluindo Cabinda), para avisar de posições trocadas. */
 export function dentroDeAngola(latitude: number, longitude: number): boolean {
   return latitude >= -18.1 && latitude <= -4.3 && longitude >= 11.6 && longitude <= 24.1;
+}
+
+/** EPSG 327zz/326zz → fuso UTM; 4326 (geográficas) → null. */
+export function zonaDeEpsg(epsg: unknown): number | null {
+  const n = Number(epsg);
+  if (n >= 32701 && n <= 32760) return n - 32700;
+  if (n >= 32601 && n <= 32660) return n - 32600;
+  return null;
 }

@@ -5,7 +5,7 @@ import {
 import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Membro, Perfil, Permissao } from "@/app/services/types";
+import type { Perfil, Permissao } from "@/app/services/types";
 import { percentagem } from "@/app/services/format";
 import {
   Badge, Card, CardHead, ConfirmDialog, DataTable, EmptyState, ErrorBox,
@@ -62,17 +62,9 @@ export default function RolesPage() {
 
   const { dados, carregando, erro, recarregar } = useFetch<Perfil[]>(() => api.get("/roles"), []);
   const { dados: catalogo } = useFetch<Permissao[]>(() => api.get("/permissions"), []);
-  const { dados: membros } = useFetch<Membro[]>(() => api.get("/users"), []);
 
   const perfis = dados ?? [];
   const totalPermissoes = catalogo?.length ?? TOTAL_POSSIVEL;
-  const mapaMembros = useMemo(() => {
-    const mapa = new Map<string, number>();
-    for (const membro of membros ?? []) {
-      mapa.set(membro.role_id, (mapa.get(membro.role_id) ?? 0) + 1);
-    }
-    return mapa;
-  }, [membros]);
   const mapaPermissoes = useMemo(
     () => new Map((catalogo ?? []).map((permissao) => [`${permissao.modulo}:${permissao.accao}`, permissao.descricao])),
     [catalogo],
@@ -224,7 +216,8 @@ export default function RolesPage() {
       cabecalho: "Membros",
       alinhar: "center",
       render: (perfil) => {
-        const total = mapaMembros.get(perfil.id) ?? 0;
+        // F1-12: contagem feita no servidor (ligações activas empresa-utilizador)
+        const total = perfil.membros ?? 0;
         return (
           <span className="row" style={{ justifyContent: "center", gap: 5, fontSize: 12.5 }}>
             <UsersRound size={13} className="muted" /> {total}

@@ -138,9 +138,10 @@ export const api = {
   patch: <T>(caminho: string, corpo: Corpo) => json<T>("PATCH", caminho, corpo),
   delete: <T = null>(caminho: string) => json<T>("DELETE", caminho),
 
-  async upload<T>(caminho: string, ficheiro: File): Promise<T> {
+  async upload<T>(caminho: string, ficheiro: File, campos: Record<string, string> = {}): Promise<T> {
     const dados = new FormData();
     dados.append("ficheiro", ficheiro);
+    for (const [chave, valor] of Object.entries(campos)) if (valor) dados.append(chave, valor);
     return json<T>("POST", caminho, dados);
   },
 

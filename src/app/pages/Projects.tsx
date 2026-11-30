@@ -17,6 +17,7 @@ import {
 import { EstadoAutomatico } from "@/app/components/campos";
 import { ProjectMap } from "@/app/components/ProjectMap";
 import { useToast } from "@/app/components/Toast";
+import { opcoesMinerais, useCatalogo } from "@/app/services/catalogos";
 
 interface FormProjecto {
   codigo: string;
@@ -38,7 +39,6 @@ const FORM_VAZIO: FormProjecto = {
   provincia: "", municipio: "", area_km2: "", estado: "planeado", data_inicio: "", data_fim: "",
 };
 
-const MINERAIS = ["cobre", "ouro", "ferro", "diamante", "manganês", "grafite", "fosfato", "urânio", "níquel", "zinco"];
 const ESTADOS = [
   { valor: "planeado", rotulo: "Planeado" },
   { valor: "activo", rotulo: "Activo" },
@@ -55,6 +55,7 @@ export default function ProjectsPage() {
   const [termo, setTermo] = useState(params.get("q") ?? "");
   const [estado, setEstado] = useState("");
   const [mineral, setMineral] = useState("");
+  const minerais = useCatalogo("mineral"); // F2-15: mesma lista no filtro e no formulário
   const [pagina, setPagina] = useState(0);
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState<Projecto | null>(null);
@@ -226,7 +227,7 @@ export default function ProjectsPage() {
             </select>
             <select className="select" style={{ maxWidth: 190 }} value={mineral} onChange={(e) => { setMineral(e.target.value); setPagina(0); }}>
               <option value="">Todos os minerais</option>
-              {MINERAIS.map((opcao) => <option key={opcao} value={opcao}>{opcao}</option>)}
+              {opcoesMinerais(minerais.dados, mineral, ...items.map((p) => p.mineral)).map((opcao) => <option key={opcao} value={opcao}>{opcao}</option>)}
             </select>
           </div>
         </CardBody>
@@ -317,7 +318,7 @@ export default function ProjectsPage() {
 
             <div className="stack">
               <Card flush>
-                <CardHead titulo="Distribuição geográfica" hint="Pontos aproximados por geometria" />
+                <CardHead titulo="Distribuição geográfica" hint="Polígono da concessão; projectos sem polígono aparecem distribuídos" />
                 <ProjectMap projetos={items} altura={300} />
               </Card>
               <Card>
@@ -378,10 +379,10 @@ export default function ProjectsPage() {
               <input className="input" value={form.nome} onChange={(e) => actualizar("nome", e.target.value)} placeholder="Nome do projecto" />
             </Field>
             <Field label="Mineral principal">
-              <input className="input" list="lista-minerais" value={form.mineral} onChange={(e) => actualizar("mineral", e.target.value)} placeholder="Ex.: cobre" />
-              <datalist id="lista-minerais">
-                {MINERAIS.map((m) => <option key={m} value={m} />)}
-              </datalist>
+              <select className="select" value={form.mineral} onChange={(e) => actualizar("mineral", e.target.value)}>
+                <option value="">Seleccionar mineral…</option>
+                {opcoesMinerais(minerais.dados, form.mineral).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
             </Field>
             <Field label="Concessão">
               <input className="input" value={form.concessao} onChange={(e) => actualizar("concessao", e.target.value)} placeholder="Nº da concessão mineira" />

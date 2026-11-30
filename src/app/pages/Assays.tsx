@@ -12,6 +12,7 @@ import {
   EstadoBadge, Field, Kpi, Loading, Modal, PageHeader, Pagination, type Coluna,
 } from "@/app/components/ui";
 import { useToast } from "@/app/components/Toast";
+import { parametrosDoCatalogo, useCatalogo } from "@/app/services/catalogos";
 
 interface FormResultado {
   sample_id: string;
@@ -21,13 +22,14 @@ interface FormResultado {
   unidade: string;
   metodo: string;
   limite_deteccao: string;
+  abaixo_ld: boolean;
   data_resultado: string;
   estado: string;
 }
 
 const FORM_VAZIO: FormResultado = {
-  sample_id: "", laboratory_id: "", parametro: "", valor: "", unidade: "ppm", metodo: "",
-  limite_deteccao: "", data_resultado: "", estado: "preliminar",
+  sample_id: "", laboratory_id: "", parametro: "", valor: "", unidade: "", metodo: "",
+  limite_deteccao: "", abaixo_ld: false, data_resultado: "", estado: "preliminar",
 };
 
 const ESTADOS = [
@@ -36,7 +38,7 @@ const ESTADOS = [
   { valor: "rejeitado", rotulo: "Rejeitado" },
 ];
 
-const PARAMETROS = ["Cu", "Au", "Fe", "Mn", "Zn", "Pb", "Ni", "Co", "Ag", "Pt", "P", "SiO2", "Al2O3"];
+const PARAMETROS_BASE = ["Cu", "Au", "Fe", "Mn", "Zn", "Pb", "Ni", "Co", "Ag", "Pt", "P", "SiO2", "Al2O3"];
 
 export default function AssaysPage() {
   const { pode } = useAuth();
@@ -56,6 +58,37 @@ export default function AssaysPage() {
   const [aApagar, setAApagar] = useState(false);
   const [aValidar, setAValidar] = useState<string | null>(null);
   const limite = 14;
+  // F2-16: parâmetro, método, unidade e LD vêm do catálogo de parâmetros analíticos
+  const catalogo = useCatalogo("parametro");
+  const entradas = parametrosDoCatalogo(catalogo.dados);
+  const comCatalogo = entradas.length > 0;
+  const PARAMETROS = comCatalogo ? Array.from(new Set(entradas.map((e) => e.parametro))) : PARAMETROS_BASE;
+  const metodosDoParametro = entradas.filter((e) => e.parametro.toLowerCase() === form.parametro.trim().toLowerCase());
+  const entradaEscolhida = metodosDoParametro.find((e) => e.metodo === form.metodo)
+    ?? (metodosDoParametro.length === 1 ? metodosDoParametro[0] : undefined);
+
+  function escolherParametro(valor: string) {
+    const opcoes = entradas.filter((e) => e.parametro === valor);
+    const unica = opcoes.length === 1 ? opcoes[0] : undefined;
+    setForm((actual) => ({
+      ...actual,
+      parametro: valor,
+      metodo: unica?.metodo ?? "",
+      unidade: unica?.unidade ?? "",
+      limite_deteccao: unica?.limite_deteccao !== null && unica?.limite_deteccao !== undefined ? String(unica.limite_deteccao) : "",
+    }));
+  }
+
+  function escolherMetodo(valor: string) {
+    const entrada = metodosDoParametro.find((e) => e.metodo === valor);
+    setForm((actual) => ({
+      ...actual,
+      metodo: valor,
+      unidade: entrada?.unidade ?? "",
+      limite_deteccao: entrada?.limite_deteccao !== null && entrada?.limite_deteccao !== undefined
+        ? String(entrada.limite_deteccao) : actual.limite_deteccao,
+    }));
+  }
 
   const { dados: laboratorios } = useFetch<Pagina<Laboratorio>>(
     () => api.get("/laboratories?activo=true&limit=200"),
@@ -108,6 +141,7 @@ export default function AssaysPage() {
       unidade: resultado.unidade,
       metodo: resultado.metodo ?? "",
       limite_deteccao: resultado.limite_deteccao === null ? "" : String(resultado.limite_deteccao),
+      abaixo_ld: Boolean(resultado.abaixo_ld),
       data_resultado: resultado.data_resultado ?? "",
       estado: resultado.estado,
     });
@@ -124,15 +158,27 @@ export default function AssaysPage() {
     setAGravar(true);
     const base = {
       parametro: form.parametro.trim(),
-      valor: form.valor === "" ? 0 : Number(form.valor),
-      unidade: form.unidade.trim(),
+      // F4-10: «<LD» — o servidor guarda o próprio LD como valor
+      valor: form.abaixo_ld ? null : form.valor === "" ? 0 : Number(form.valor),
+      abaixo_ld: form.abaixo_ld,
+      unidade: form.unidade.trim() || null,
       metodo: form.metodo.trim() || null,
       limite_deteccao: form.limite_deteccao === "" ? null : Number(form.limite_deteccao),
       data_resultado: form.data_resultado || null,
     };
     try {
       if (editando) {
-        const corpo: Record<string, unknown> = { ...base };
+        // só envia o que mudou: um resultado antigo fora do catálogo pode mudar de estado sem
+        // ter de passar de novo pela validação do catálogo (F2-16)
+        const original: Record<string, unknown> = {
+          parametro: editando.parametro, valor: editando.valor, unidade: editando.unidade,
+          metodo: editando.metodo, limite_deteccao: editando.limite_deteccao, data_resultado: editando.data_resultado,
+          abaixo_ld: Boolean(editando.abaixo_ld),
+        };
+        const corpo: Record<string, unknown> = Object.fromEntries(
+          Object.entries(base).filter(([chave, valor]) => valor !== original[chave]),
+        );
+        if (form.abaixo_ld) delete corpo.valor; // com «<LD» o valor é o LD (definido no servidor)
         if (form.estado !== editando.estado) corpo.estado = form.estado;
         await api.patch(`/assays/${editando.id}`, corpo);
         toast.sucesso("Resultado actualizado.");
@@ -212,7 +258,9 @@ export default function AssaysPage() {
       alinhar: "right",
       render: (resultado) => (
         <div>
-          <span className="mono" style={{ fontWeight: 700, fontSize: 13.5 }}>{formatarNumero(resultado.valor, 4)}</span>
+          <span className="mono" style={{ fontWeight: 700, fontSize: 13.5 }}>
+            {resultado.abaixo_ld ? `<LD (${formatarNumero(resultado.limite_deteccao ?? resultado.valor, 4)})` : formatarNumero(resultado.valor, 4)}
+          </span>
           <span className="muted" style={{ marginLeft: 4, fontSize: 11.5 }}>{resultado.unidade}</span>
           {resultado.limite_deteccao !== null && (
             <div className="table__secondary">LD {formatarNumero(resultado.limite_deteccao, 4)}</div>
@@ -373,23 +421,62 @@ export default function AssaysPage() {
                 {laboratorios?.items.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nome}</option>)}
               </select>
             </Field>
-            <Field label="Parâmetro" required>
-              <input className="input" value={form.parametro} onChange={(e) => actualizar("parametro", e.target.value)} list="parametros-form" placeholder="Ex.: Cu" />
-              <datalist id="parametros-form">
-                {PARAMETROS.map((item) => <option key={item} value={item} />)}
-              </datalist>
+            {comCatalogo ? (
+              <>
+                <Field label="Parâmetro" required hint="Do catálogo de parâmetros analíticos">
+                  <select className="select" value={form.parametro} onChange={(e) => escolherParametro(e.target.value)}>
+                    <option value="">Seleccionar parâmetro…</option>
+                    {PARAMETROS.map((item) => <option key={item} value={item}>{item}</option>)}
+                    {form.parametro && !PARAMETROS.includes(form.parametro) && <option value={form.parametro}>{form.parametro} (fora do catálogo)</option>}
+                  </select>
+                </Field>
+                <Field label="Método" required hint={metodosDoParametro.length > 1 ? "Este parâmetro tem vários métodos" : "Preenchido pelo catálogo"}>
+                  <select className="select" value={form.metodo} onChange={(e) => escolherMetodo(e.target.value)} disabled={!form.parametro}>
+                    <option value="">Seleccionar método…</option>
+                    {metodosDoParametro.map((e) => <option key={e.codigo} value={e.metodo}>{e.metodo}</option>)}
+                  </select>
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="Parâmetro" required>
+                  <input className="input" value={form.parametro} onChange={(e) => actualizar("parametro", e.target.value)} list="parametros-form" placeholder="Ex.: Cu" />
+                  <datalist id="parametros-form">
+                    {PARAMETROS.map((item) => <option key={item} value={item} />)}
+                  </datalist>
+                </Field>
+                <Field label="Método" hint="Ex.: AAS, ICP-MS, FRX">
+                  <input className="input" value={form.metodo} onChange={(e) => actualizar("metodo", e.target.value)} placeholder="Método analítico" />
+                </Field>
+              </>
+            )}
+            <Field label="Valor" required={!form.abaixo_ld}>
+              <input className="input" type="number" min="0" step="any" value={form.abaixo_ld ? "" : form.valor} disabled={form.abaixo_ld}
+                placeholder={form.abaixo_ld ? "<LD" : ""} onChange={(e) => actualizar("valor", e.target.value)} />
+              <label className="checkbox" style={{ marginTop: 6 }}>
+                <input type="checkbox" checked={form.abaixo_ld} onChange={(e) => setForm((f) => ({ ...f, abaixo_ld: e.target.checked }))} />
+                Abaixo do limite de detecção («&lt;LD»)
+              </label>
             </Field>
-            <Field label="Método" hint="Ex.: AAS, ICP-MS, FRX">
-              <input className="input" value={form.metodo} onChange={(e) => actualizar("metodo", e.target.value)} placeholder="Método analítico" />
+            <Field label="Unidade" required hint={comCatalogo ? "Definida no catálogo" : undefined}>
+              <input
+                className="input"
+                value={comCatalogo ? (entradaEscolhida?.unidade ?? form.unidade) : form.unidade}
+                onChange={(e) => actualizar("unidade", e.target.value)}
+                placeholder={comCatalogo ? "Escolha o parâmetro e o método" : "ppm, %, g/t…"}
+                readOnly={comCatalogo}
+              />
             </Field>
-            <Field label="Valor" required>
-              <input className="input" type="number" min="0" step="any" value={form.valor} onChange={(e) => actualizar("valor", e.target.value)} />
-            </Field>
-            <Field label="Unidade" required>
-              <input className="input" value={form.unidade} onChange={(e) => actualizar("unidade", e.target.value)} placeholder="ppm, %, g/t…" />
-            </Field>
-            <Field label="Limite de detecção">
-              <input className="input" type="number" min="0" step="any" value={form.limite_deteccao} onChange={(e) => actualizar("limite_deteccao", e.target.value)} />
+            <Field label="Limite de detecção" hint={comCatalogo && entradaEscolhida?.limite_deteccao !== null && entradaEscolhida ? "Definido no catálogo" : undefined}>
+              <input
+                className="input"
+                type="number"
+                min="0"
+                step="any"
+                value={form.limite_deteccao}
+                onChange={(e) => actualizar("limite_deteccao", e.target.value)}
+                readOnly={comCatalogo && entradaEscolhida?.limite_deteccao !== null && entradaEscolhida !== undefined}
+              />
             </Field>
             <Field label="Data do resultado">
               <input className="input" type="date" value={form.data_resultado} onChange={(e) => actualizar("data_resultado", e.target.value)} />

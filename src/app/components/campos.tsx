@@ -7,13 +7,13 @@ const REGRAS = {
   projecto: {
     manual: "suspenso",
     rotuloManual: "Projecto suspenso",
-    ajuda: "Planeado até começar; Activo quando a data de início chega ou um furo entra em sondagem; Encerrado quando a data de fim chega.",
+    ajuda: "Planeado até começar (e sempre que a data de início é futura); Activo quando a data de início chega ou um furo entra em sondagem; Encerrado quando a data de fim chega.",
     ajudaManual: "Marque se os trabalhos pararam temporariamente. Desmarque para voltar ao estado automático.",
   },
   furo: {
     manual: "abandonado",
     rotuloManual: "Furo abandonado",
-    ajuda: "Planeado até haver dados; Em sondagem com data de início, profundidade final, surveys, intervalos ou amostras; Concluído quando tem data de fim.",
+    ajuda: "Planeado até haver dados; Em sondagem com data de início, profundidade final, surveys, intervalos ou amostras; Concluído quando a data de fim já chegou (não pode ser futura).",
     ajudaManual: "Marque se o furo foi interrompido e não vai ser terminado.",
   },
 } as const;

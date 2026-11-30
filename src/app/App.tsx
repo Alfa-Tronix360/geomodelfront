@@ -12,7 +12,6 @@ import ProjectDetailPage from "@/app/pages/ProjectDetail";
 import DrillHolesPage from "@/app/pages/DrillHoles";
 import DrillHoleDetailPage from "@/app/pages/DrillHoleDetail";
 import SamplesPage from "@/app/pages/Samples";
-import LaboratoriesPage from "@/app/pages/Laboratories";
 import AssaysPage from "@/app/pages/Assays";
 import ModelsPage from "@/app/pages/Models";
 import ModelDetailPage from "@/app/pages/ModelDetail";
@@ -23,6 +22,7 @@ import RolesPage from "@/app/pages/Roles";
 import AuditPage from "@/app/pages/Audit";
 import CompaniesPage from "@/app/pages/Companies";
 import SettingsPage from "@/app/pages/Settings";
+import CatalogsPage from "@/app/pages/Catalogs";
 
 /* ------------------------------------------------------------------ ecrãs de contexto */
 function EcraCarregamento() {
@@ -157,14 +157,9 @@ export function App() {
             </ComPermissao>
           }
         />
-        <Route
-          path="laboratorios"
-          element={
-            <ComPermissao modulo="laboratories">
-              <LaboratoriesPage />
-            </ComPermissao>
-          }
-        />
+        {/* F2-02: Laboratórios passou para o menu Catálogos */}
+        <Route path="laboratorios" element={<Navigate to="/catalogos?lista=laboratorio" replace />} />
+        <Route path="catalogos" element={<CatalogsPage />} />
         <Route
           path="resultados"
           element={

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight, Compass, MapPin, Mountain, Pencil, Plus, Ruler, Trash2,
@@ -6,10 +6,11 @@ import {
 import { api, mensagemErro, qs } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Furo, Pagina, Projecto } from "@/app/services/types";
-import { dentroDeAngola, geoParaUtm } from "@/app/services/coordenadas";
+import type { Alvo, Furo, Pagina, Projecto } from "@/app/services/types";
+import { dentroDeAngola, geoParaUtm, zonaDeEpsg } from "@/app/services/coordenadas";
+import { useCatalogo } from "@/app/services/catalogos";
 import {
-  formatarData, formatarMetros, formatarNumero, rotuloEstado,
+  formatarData, formatarMetros, formatarNumero, rotuloEstado, hojeISO,
 } from "@/app/services/format";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, EmptyState, ErrorBox,
@@ -38,12 +39,18 @@ interface FormFuro {
   data_fim: string;
   sonda: string;
   notas: string;
+  sistema_coordenadas: string;
+  metodo_levantamento: string;
+  target_id: string;
 }
+
+const METODOS_LEVANTAMENTO = ["GPS", "DGPS", "Estação total"];
 
 const FORM_VAZIO: FormFuro = {
   project_id: "", codigo: "", nome: "", tipo: "diamantado", estado: "planeado",
   latitude: "", longitude: "", x: "", y: "", z: "", azimute: "", inclinacao: "", profundidade_prevista: "",
   profundidade_final: "", data_inicio: "", data_fim: "", sonda: "", notas: "",
+  sistema_coordenadas: "", metodo_levantamento: "", target_id: "",
 };
 
 const TIPOS = ["diamantado", "rc", "percussao", "rotativo", "outro"];
@@ -127,12 +134,27 @@ export default function DrillHolesPage() {
     return () => { activo = false; };
   }, [modal, editando, form.project_id]);
 
+  // F3-02: sistema de coordenadas do catálogo; F3-05: alvos do projecto do furo
+  const sistemas = useCatalogo("sistema_coordenadas");
+  const alvosDoProjecto = useFetch<Pagina<Alvo>>(
+    () => (form.project_id ? api.get(`/targets?project_id=${form.project_id}&limit=500`) : Promise.resolve({ total: 0, items: [] })),
+    [form.project_id],
+  );
+  const sistemaEscolhido = (sistemas.dados ?? []).find((s) => s.codigo === form.sistema_coordenadas);
+  const zonaSistema = zonaDeEpsg(sistemaEscolhido?.atributos?.epsg);
+  const zonaRef = useRef<number | null>(null);
+  zonaRef.current = zonaSistema;
   const utm = useMemo(
     () => (form.latitude.trim() && form.longitude.trim()
-      ? geoParaUtm(Number(form.latitude), Number(form.longitude))
+      ? geoParaUtm(Number(form.latitude), Number(form.longitude), zonaSistema)
       : null),
-    [form.latitude, form.longitude],
+    [form.latitude, form.longitude, zonaSistema],
   );
+  // ao mudar de sistema, o X/Y automático passa a ser calculado nesse fuso
+  useEffect(() => {
+    if (xyAuto && utm) setForm((actual) => ({ ...actual, x: String(utm.x), y: String(utm.y) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zonaSistema]);
   const foraDeAngola = utm !== null && !dentroDeAngola(Number(form.latitude), Number(form.longitude));
 
   function abrirNovo() {
@@ -145,8 +167,9 @@ export default function DrillHolesPage() {
 
   function abrirEdicao(furo: Furo) {
     setEditando(furo);
+    const zonaFuro = zonaDeEpsg((sistemas.dados ?? []).find((s) => s.codigo === furo.sistema_coordenadas)?.atributos?.epsg);
     const calculado = furo.latitude !== null && furo.longitude !== null
-      ? geoParaUtm(furo.latitude, furo.longitude) : null;
+      ? geoParaUtm(furo.latitude, furo.longitude, zonaFuro) : null;
     setXyAuto(
       (furo.x === null && furo.y === null)
       || (calculado !== null && furo.x !== null && furo.y !== null
@@ -171,6 +194,9 @@ export default function DrillHolesPage() {
       data_fim: furo.data_fim ?? "",
       sonda: furo.sonda ?? "",
       notas: furo.notas ?? "",
+      sistema_coordenadas: furo.sistema_coordenadas ?? "",
+      metodo_levantamento: furo.metodo_levantamento ?? "",
+      target_id: furo.target_id ?? "",
     });
     setErroForm("");
     setModal(true);
@@ -179,9 +205,10 @@ export default function DrillHolesPage() {
   function actualizar(campo: keyof FormFuro, valor: string) {
     setForm((actual) => {
       const novo = { ...actual, [campo]: valor };
+      if (campo === "project_id") novo.target_id = ""; // os alvos são do projecto
       if ((campo === "latitude" || campo === "longitude") && xyAuto) {
         const r = novo.latitude.trim() && novo.longitude.trim()
-          ? geoParaUtm(Number(novo.latitude), Number(novo.longitude)) : null;
+          ? geoParaUtm(Number(novo.latitude), Number(novo.longitude), zonaRef.current) : null;
         novo.x = r ? String(r.x) : "";
         novo.y = r ? String(r.y) : "";
       }
@@ -220,6 +247,9 @@ export default function DrillHolesPage() {
       data_fim: form.data_fim || null,
       sonda: form.sonda.trim() || null,
       notas: form.notas.trim() || null,
+      sistema_coordenadas: form.sistema_coordenadas || null,
+      metodo_levantamento: form.metodo_levantamento || null,
+      target_id: form.target_id || null,
     };
     try {
       if (editando) {
@@ -274,6 +304,9 @@ export default function DrillHolesPage() {
         <div>
           <div className="table__primary">{formatarMetros(furo.profundidade_final)}</div>
           <div className="table__secondary">prev. {formatarMetros(furo.profundidade_prevista)}</div>
+          {(furo.avisos ?? []).length > 0 && (
+            <div className="table__secondary" style={{ color: "var(--warning)" }} title={furo.avisos?.join("\n")}>⚠ aprofundado</div>
+          )}
         </div>
       ),
     },
@@ -386,7 +419,7 @@ export default function DrillHolesPage() {
         aberto={modal}
         aoFechar={() => setModal(false)}
         titulo={editando ? "Editar furo" : "Novo furo de sondagem"}
-        descricao="Profundidade final não pode exceder a prevista."
+        descricao="O estado do furo é automático. Se a profundidade final passar a prevista, fica registado como furo aprofundado (aviso, não bloqueio)."
         largo
         rodape={
           <>
@@ -427,6 +460,24 @@ export default function DrillHolesPage() {
               </select>
             </Field>
             <EstadoAutomatico tipo="furo" valor={form.estado} actual={editando?.estado} aoMudar={(v) => actualizar("estado", v)} />
+            <Field label="Sistema de coordenadas" required={form.x.trim() !== "" && !xyAuto} hint="Obrigatório com X/Y; vazio = UTM do fuso, a partir da latitude/longitude">
+              <select className="select" value={form.sistema_coordenadas} onChange={(e) => actualizar("sistema_coordenadas", e.target.value)}>
+                <option value="">Automático</option>
+                {(sistemas.dados ?? []).map((s) => <option key={s.id} value={s.codigo}>{s.nome}</option>)}
+              </select>
+            </Field>
+            <Field label="Levantamento do colar" hint="Método usado para medir a posição">
+              <select className="select" value={form.metodo_levantamento} onChange={(e) => actualizar("metodo_levantamento", e.target.value)}>
+                <option value="">Não indicado</option>
+                {METODOS_LEVANTAMENTO.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
+            <Field label="Alvo / anomalia" className="span-2" hint="Alvo do projecto que este furo testa">
+              <select className="select" value={form.target_id} onChange={(e) => actualizar("target_id", e.target.value)} disabled={!form.project_id}>
+                <option value="">Sem alvo</option>
+                {(alvosDoProjecto.dados?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.codigo}{a.nome ? ` · ${a.nome}` : ""}</option>)}
+              </select>
+            </Field>
             <Field label="Latitude">
               <input className="input" type="number" step="0.000001" value={form.latitude} onChange={(e) => actualizar("latitude", e.target.value)} placeholder="-12.500000" />
             </Field>
@@ -435,7 +486,7 @@ export default function DrillHolesPage() {
             </Field>
             <Field
               label="X — Este (m)"
-              hint={xyAuto && utm ? `Automático · UTM ${utm.zona}${utm.hemisferio} (WGS84)` : undefined}
+              hint={xyAuto && utm ? `Automático · ${sistemaEscolhido?.nome ?? `UTM ${utm.zona}${utm.hemisferio} (WGS84)`}` : undefined}
             >
               <input className="input" type="number" step="0.01" value={form.x} onChange={(e) => actualizar("x", e.target.value)} placeholder="Calculado da lat/long" />
             </Field>
@@ -471,11 +522,17 @@ export default function DrillHolesPage() {
             <Field label="Profundidade final (m)">
               <input className="input" type="number" min="0" step="0.1" value={form.profundidade_final} onChange={(e) => actualizar("profundidade_final", e.target.value)} />
             </Field>
+            {form.profundidade_final !== "" && form.profundidade_prevista !== ""
+              && Number(form.profundidade_final) > Number(form.profundidade_prevista) && (
+              <div className="alert alert--warn span-2" style={{ margin: 0 }}>
+                A profundidade final excede a prevista em {formatarMetros(Number(form.profundidade_final) - Number(form.profundidade_prevista))} — o furo fica registado como aprofundado.
+              </div>
+            )}
             <Field label="Data de início">
               <input className="input" type="date" value={form.data_inicio} onChange={(e) => actualizar("data_inicio", e.target.value)} />
             </Field>
-            <Field label="Data de fim">
-              <input className="input" type="date" value={form.data_fim} onChange={(e) => actualizar("data_fim", e.target.value)} />
+            <Field label="Data de fim" hint="Marca a conclusão; não pode ser futura">
+              <input className="input" type="date" max={hojeISO()} value={form.data_fim} onChange={(e) => actualizar("data_fim", e.target.value)} />
             </Field>
             <Field label="Sonda" className="span-2">
               <input className="input" value={form.sonda} onChange={(e) => actualizar("sonda", e.target.value)} placeholder="Equipamento / contratante" />

@@ -135,8 +135,8 @@ export default function AuditPage() {
       render: (registo) => (
         <div>
           <div className="table__primary">{rotuloEntidade(registo.entidade)}</div>
-          <div className="table__secondary mono">
-            {registo.entidade_id ? registo.entidade_id.slice(0, 8) : "sem identificador"}
+          <div className="table__secondary mono" title={registo.entidade_id ?? undefined}>
+            {registo.entidade_codigo ?? (registo.entidade_id ? "sem código" : "sem identificador")}
           </div>
         </div>
       ),
@@ -147,7 +147,7 @@ export default function AuditPage() {
       render: (registo) => (
         <span className="row" style={{ gap: 5, fontSize: 12 }}>
           <UsersRound size={13} className="muted" />
-          {registo.user_id ? registo.user_id.slice(0, 8) : "Sistema"}
+          <span title={registo.user_email ?? undefined}>{registo.user_nome ?? (registo.user_id ? "Utilizador removido" : "Sistema")}</span>
         </span>
       ),
     },
@@ -296,9 +296,12 @@ export default function AuditPage() {
 
             <dl className="detail-list">
               <DetailRow rotulo="Identificador">{selecionado.id}</DetailRow>
+              <DetailRow rotulo="Entidade">{rotuloEntidade(selecionado.entidade)} {selecionado.entidade_codigo ?? ""}</DetailRow>
               <DetailRow rotulo="Entidade ID">{selecionado.entidade_id ?? "—"}</DetailRow>
               <DetailRow rotulo="Empresa">{selecionado.company_id ?? "Global"}</DetailRow>
-              <DetailRow rotulo="Utilizador">{selecionado.user_id ?? "Sistema"}</DetailRow>
+              <DetailRow rotulo="Utilizador">
+                {selecionado.user_nome ? `${selecionado.user_nome} (${selecionado.user_email ?? ""})` : selecionado.user_id ?? "Sistema"}
+              </DetailRow>
               <DetailRow rotulo="Endereço IP">{selecionado.ip ?? "—"}</DetailRow>
             </dl>
 

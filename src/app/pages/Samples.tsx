@@ -6,7 +6,7 @@ import {
 import { api, mensagemErro, qs } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Amostra, Furo, Pagina, Projecto } from "@/app/services/types";
+import type { Alvo, Amostra, Furo, Pagina, Projecto } from "@/app/services/types";
 import {
   formatarData, formatarNumero, rotuloEstado,
 } from "@/app/services/format";
@@ -16,6 +16,9 @@ import {
   type Coluna,
 } from "@/app/components/ui";
 import { useToast } from "@/app/components/Toast";
+import {
+  CamposAmostraFase4, corpoFase4, VAZIO_FASE4, valoresDaAmostra, type ValoresFase4,
+} from "@/app/components/AmostraFase4";
 
 interface FormAmostra {
   project_id: string;
@@ -29,14 +32,20 @@ interface FormAmostra {
   data_recolha: string;
   recolhido_por: string;
   notas: string;
+  target_id: string;
 }
 
 const FORM_VAZIO: FormAmostra = {
   project_id: "", drill_hole_id: "", codigo: "", tipo: "testemunho", de: "", ate: "",
-  peso_kg: "", estado: "registada", data_recolha: "", recolhido_por: "", notas: "",
+  peso_kg: "", estado: "registada", data_recolha: "", recolhido_por: "", notas: "", target_id: "",
 };
 
-const TIPOS = ["testemunho", "rocha", "solo", "sedimento", "outro"];
+const TIPOS_BASE = ["testemunho", "rocha", "solo", "sedimento", "aluviao", "outro"];
+const ROTULOS_TIPO: Record<string, string> = {
+  testemunho: "Testemunho", rocha: "Rocha", solo: "Solo", sedimento: "Sedimento de corrente", aluviao: "Aluvião",
+  volumetrica: "Volumétrica (bulk)", mini_bulk: "Mini-bulk", minerais_indicadores: "Minerais indicadores", outro: "Outro",
+};
+const ROTULOS_QAQC: Record<string, string> = { duplicado: "Duplicado", branco: "Branco", padrao: "Padrão" };
 const ESTADOS = [
   { valor: "registada", rotulo: "Registada" },
   { valor: "enviada", rotulo: "Enviada" },
@@ -58,6 +67,7 @@ export default function SamplesPage() {
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState<Amostra | null>(null);
   const [form, setForm] = useState<FormAmostra>(FORM_VAZIO);
+  const [f4, setF4] = useState<ValoresFase4>(VAZIO_FASE4);
   const [aGravar, setAGravar] = useState(false);
   const [erroForm, setErroForm] = useState("");
   const [aEliminar, setAEliminar] = useState<Amostra | null>(null);
@@ -73,6 +83,14 @@ export default function SamplesPage() {
   }, [pesquisa]);
 
   const { dados: projetos } = useFetch<Pagina<Projecto>>(() => api.get("/projects?limit=200"), []);
+  // F4-00: o tipo de commodity do projecto activa os tipos e campos de diamantes
+  const projectoForm = projetos?.items.find((p) => p.id === form.project_id);
+  const diamante = projectoForm?.tipo_commodity === "diamante";
+  const TIPOS = diamante ? [...TIPOS_BASE.slice(0, 5), "volumetrica", "mini_bulk", "minerais_indicadores", "outro"] : TIPOS_BASE;
+  const alvos = useFetch<Pagina<Alvo>>(
+    () => (form.project_id ? api.get(`/targets?project_id=${form.project_id}&limit=500`) : Promise.resolve({ total: 0, items: [] })),
+    [form.project_id],
+  );
   const { dados: furos } = useFetch<Pagina<Furo>>(
     () => api.get(`/drill-holes${qs({ project_id: projecto || form.project_id, limit: 500 })}`),
     [projecto, form.project_id],
@@ -98,12 +116,14 @@ export default function SamplesPage() {
   function abrirNovo() {
     setEditando(null);
     setForm({ ...FORM_VAZIO, project_id: projecto || projetos?.items[0]?.id || "" });
+    setF4(VAZIO_FASE4);
     setErroForm("");
     setModal(true);
   }
 
   function abrirEdicao(amostra: Amostra) {
     setEditando(amostra);
+    setF4(valoresDaAmostra(amostra));
     setForm({
       project_id: amostra.project_id,
       drill_hole_id: amostra.drill_hole_id ?? "",
@@ -116,13 +136,14 @@ export default function SamplesPage() {
       data_recolha: amostra.data_recolha ?? "",
       recolhido_por: amostra.recolhido_por ?? "",
       notas: amostra.notas ?? "",
+      target_id: amostra.target_id ?? "",
     });
     setErroForm("");
     setModal(true);
   }
 
   function actualizar(campo: keyof FormAmostra, valor: string) {
-    setForm((actual) => ({ ...actual, [campo]: valor }));
+    setForm((actual) => ({ ...actual, [campo]: valor, ...(campo === "project_id" ? { target_id: "" } : {}) }));
   }
 
   function numeroOuNulo(valor: string): number | null {
@@ -143,6 +164,9 @@ export default function SamplesPage() {
       data_recolha: form.data_recolha || null,
       recolhido_por: form.recolhido_por.trim() || null,
       notas: form.notas.trim() || null,
+      // F3-04: amostra de furo herda o alvo do furo (o servidor trata); de superfície escolhe-se aqui
+      target_id: form.drill_hole_id ? null : form.target_id || null,
+      ...corpoFase4(f4), // Fase 4: QA/QC, coordenadas, bulk, envio e custódia
     };
     try {
       if (editando) {
@@ -187,7 +211,19 @@ export default function SamplesPage() {
         </div>
       ),
     },
-    { chave: "tipo", cabecalho: "Tipo", render: (amostra) => rotuloEstado(amostra.tipo) },
+    {
+      chave: "tipo",
+      cabecalho: "Tipo",
+      render: (amostra) => (
+        <div>
+          <div style={{ fontSize: 12.5 }}>{ROTULOS_TIPO[amostra.tipo] ?? rotuloEstado(amostra.tipo)}</div>
+          {amostra.qaqc_tipo && amostra.qaqc_tipo !== "normal" && <Badge tom="info">{ROTULOS_QAQC[amostra.qaqc_tipo]}</Badge>}
+          {amostra.densidade_aparente !== null && amostra.densidade_aparente !== undefined && (
+            <div className="table__secondary">{formatarNumero(amostra.densidade_aparente, 2)} t/m³</div>
+          )}
+        </div>
+      ),
+    },
     {
       chave: "intervalo",
       cabecalho: "Intervalo",
@@ -206,7 +242,10 @@ export default function SamplesPage() {
       render: (amostra) => (
         <div>
           <div style={{ fontSize: 12.5 }}>{amostra.recolhido_por ?? "—"}</div>
-          <div className="table__secondary">{amostra.drill_hole_id ? "Associada a furo" : "Sem furo"}</div>
+          <div className="table__secondary">{amostra.drill_hole_id ? "Associada a furo" : "Sem furo"}{amostra.lote ? ` · lote ${amostra.lote}` : ""}</div>
+          {(amostra.avisos ?? []).map((aviso) => (
+            <div key={aviso} className="table__secondary" style={{ color: "var(--warning)" }}>⚠ {aviso}</div>
+          ))}
         </div>
       ),
     },
@@ -323,16 +362,23 @@ export default function SamplesPage() {
                 {furos?.items.map((furo) => <option key={furo.id} value={furo.id}>{furo.codigo} · {furo.nome ?? rotuloEstado(furo.tipo)}</option>)}
               </select>
             </Field>
+            <Field label="Alvo / anomalia" className="span-2" hint={form.drill_hole_id ? "Amostra de furo: fica com o alvo do furo" : "Amostras de superfície ficam ligadas a um alvo"}>
+              <select className="select" value={form.drill_hole_id ? "" : form.target_id} onChange={(e) => actualizar("target_id", e.target.value)} disabled={Boolean(form.drill_hole_id) || !form.project_id}>
+                <option value="">{form.drill_hole_id ? "Alvo do furo" : "Sem alvo"}</option>
+                {(alvos.dados?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.codigo}{a.nome ? ` · ${a.nome}` : ""}</option>)}
+              </select>
+            </Field>
             <Field label="Código" required><input className="input" value={form.codigo} onChange={(e) => actualizar("codigo", e.target.value)} placeholder="Ex.: AM-001" /></Field>
             <Field label="Tipo">
               <select className="select" value={form.tipo} onChange={(e) => actualizar("tipo", e.target.value)}>
-                {TIPOS.map((valor) => <option key={valor} value={valor}>{rotuloEstado(valor)}</option>)}
+                {TIPOS.map((valor) => <option key={valor} value={valor}>{ROTULOS_TIPO[valor] ?? valor}</option>)}
+                {!TIPOS.includes(form.tipo) && <option value={form.tipo}>{ROTULOS_TIPO[form.tipo] ?? form.tipo}</option>}
               </select>
             </Field>
             <Field label="De (m)"><input className="input" type="number" min="0" step="0.1" value={form.de} onChange={(e) => actualizar("de", e.target.value)} /></Field>
             <Field label="Até (m)"><input className="input" type="number" min="0" step="0.1" value={form.ate} onChange={(e) => actualizar("ate", e.target.value)} /></Field>
             <Field label="Peso (kg)"><input className="input" type="number" min="0" step="0.01" value={form.peso_kg} onChange={(e) => actualizar("peso_kg", e.target.value)} /></Field>
-            <Field label="Estado">
+            <Field label="Estado" hint="Passa sozinho a «Analisada» quando entra um resultado de laboratório">
               <select className="select" value={form.estado} onChange={(e) => actualizar("estado", e.target.value)}>
                 {ESTADOS.map((opcao) => <option key={opcao.valor} value={opcao.valor}>{opcao.rotulo}</option>)}
               </select>
@@ -340,6 +386,14 @@ export default function SamplesPage() {
             <Field label="Data de recolha"><input className="input" type="date" value={form.data_recolha} onChange={(e) => actualizar("data_recolha", e.target.value)} /></Field>
             <Field label="Recolhido por"><input className="input" value={form.recolhido_por} onChange={(e) => actualizar("recolhido_por", e.target.value)} /></Field>
             <Field label="Notas" className="span-2"><textarea className="textarea" value={form.notas} onChange={(e) => actualizar("notas", e.target.value)} /></Field>
+            <CamposAmostraFase4
+              tipo={form.tipo}
+              diamante={diamante}
+              projectId={form.project_id}
+              amostraId={editando?.id}
+              v={f4}
+              mudar={(campo, valor) => setF4((actual) => ({ ...actual, [campo]: valor }))}
+            />
           </div>
         </div>
       </Modal>

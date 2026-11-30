@@ -31,9 +31,38 @@ export function formatarToneladas(valor: number | null | undefined): string {
   return `${formatarNumero(valor, 1)} t`;
 }
 
-export function formatarMetal(valor: number | null | undefined): string {
-  if (valor === null || valor === undefined) return "—";
-  return formatarNumero(valor, valor < 1 ? 4 : 2);
+const PRECIOSOS = new Set(["au", "ouro", "ag", "prata", "pt", "platina", "pd", "paládio"]);
+const ONCAS_POR_TONELADA = 32_150.7466;
+
+/**
+ * Metal contido sempre com unidade (F1-03): t (ou kg quando é menos de 1 t), oz ou ct.
+ * Para metais preciosos em toneladas mostra também as onças troy.
+ */
+export function formatarMetal(
+  valor: number | null | undefined,
+  unidade: string | null | undefined = "t",
+  commodity?: string | null,
+): string {
+  if (valor === null || valor === undefined || Number.isNaN(valor)) return "—";
+  const u = unidade ?? "t";
+  if (u === "t") {
+    const base = valor >= 1 ? formatarToneladas(valor) : `${formatarNumero(valor * 1000, valor * 1000 < 1 ? 3 : 1)} kg`;
+    if (commodity && PRECIOSOS.has(commodity.trim().toLowerCase())) {
+      return `${base} (${formatarNumero(valor * ONCAS_POR_TONELADA, 0)} oz)`;
+    }
+    return base;
+  }
+  return `${formatarNumero(valor, valor < 1 ? 3 : 0)} ${u}`;
+}
+
+/** Metal contido agrupado por commodity e unidade (não se somam unidades diferentes). */
+export function formatarMetalPorCommodity(
+  lista: { commodity: string; unidade: string; valor: number; validado: number }[] | null | undefined,
+  campo: "valor" | "validado" = "valor",
+): string {
+  const itens = (lista ?? []).filter((item) => item[campo] > 0);
+  if (itens.length === 0) return "—";
+  return itens.map((item) => `${item.commodity} ${formatarMetal(item[campo], item.unidade)}`).join(" · ");
 }
 
 export function formatarMetros(valor: number | null | undefined): string {
@@ -235,4 +264,10 @@ export function corMineral(mineral: string | null | undefined): string {
 export function percentagem(parte: number, total: number): number {
   if (!total) return 0;
   return Math.max(0, Math.min(100, Math.round((parte / total) * 100)));
+}
+
+/** Data de hoje (AAAA-MM-DD, hora local) — limite das datas de fim de furo (F1-06). */
+export function hojeISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

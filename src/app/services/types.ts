@@ -69,6 +69,7 @@ export interface Perfil {
   descricao: string | null;
   sistema: boolean;
   permissoes: string[];
+  membros: number;
 }
 
 export interface Permissao {
@@ -91,6 +92,8 @@ export interface Projecto {
   municipio: string | null;
   area_km2: number | null;
   geometria: GeoJSON | null;
+  sistema_coordenadas?: string | null;
+  tipo_commodity?: string | null;
   estado: string;
   data_inicio: string | null;
   data_fim: string | null;
@@ -154,9 +157,14 @@ export interface Furo {
   criado_em: string;
   actualizado_em: string;
   eliminado_em: string | null;
+  sistema_coordenadas?: string | null;
+  metodo_levantamento?: string | null;
+  target_id?: string | null;
+  avisos?: string[];
 }
 
 export interface FuroDetalhe extends Furo {
+  alvo_codigo?: string | null;
   projecto_codigo: string | null;
   projecto_nome: string | null;
   num_surveys: number;
@@ -238,6 +246,29 @@ export interface Amostra {
   data_recolha: string | null;
   recolhido_por: string | null;
   notas: string | null;
+  target_id?: string | null;
+  // Fase 4
+  qaqc_tipo: string;
+  crm_id: string | null;
+  amostra_original_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  x: number | null;
+  y: number | null;
+  sistema_coordenadas: string | null;
+  volume_m3: number | null;
+  massa_humida_kg: number | null;
+  massa_seca_kg: number | null;
+  densidade_aparente: number | null;
+  humidade_pct: number | null;
+  fracao_mm: string | null;
+  destino: string | null;
+  laboratory_id: string | null;
+  lote: string | null;
+  data_envio: string | null;
+  data_recepcao: string | null;
+  custodia: Custodia | null;
+  avisos: string[];
   criado_em: string;
   actualizado_em: string;
   eliminado_em: string | null;
@@ -268,6 +299,7 @@ export interface Resultado {
   unidade: string;
   metodo: string | null;
   limite_deteccao: number | null;
+  abaixo_ld?: boolean;
   data_resultado: string | null;
   estado: string;
   validado_por: string | null;
@@ -332,12 +364,15 @@ export interface Estimativa {
   metodo: string;
   commodity: string;
   teor_corte: number | null;
+  teor_medio: number | null;
   unidade_teor: string;
   densidade: number | null;
   estado: string;
   volume_m3: number | null;
   tonelagem: number | null;
   metal_contido: number | null;
+  unidade_metal: string | null;
+  avisos: string[];
   parametros: Record<string, unknown> | null;
   versao: number;
   criado_por: string | null;
@@ -358,20 +393,40 @@ export interface Auditoria {
   dados_depois: Record<string, unknown> | null;
   ip: string | null;
   criado_em: string;
+  user_nome: string | null;
+  user_email: string | null;
+  entidade_codigo: string | null;
 }
 
+export interface MetalCommodity {
+  commodity: string;
+  unidade: string;
+  valor: number;
+  validado: number;
+}
+
+/** Indicadores — a mesma consulta serve o Dashboard, o projecto e Recursos (F1-04). */
 export interface Dashboard {
   projectos_activos: number;
   area_explorada_km2: number;
   sondagens: number;
+  sondagens_concluidas: number;
   metros_perfurados: number;
   amostras: number;
+  amostras_analisadas: number;
+  por_estado_amostra: Record<string, number>;
   resultados_laboratoriais: number;
   resultados_validados: number;
   modelos_geologicos: number;
+  modelos_validados: number;
   estimativas: number;
+  estimativas_validadas: number;
   tonelagem_total: number;
+  tonelagem_validada: number;
   metal_contido_total: number;
+  metal_por_commodity: MetalCommodity[];
+  por_estado_alvo: Record<string, number>;
+  funil_alvos: { anomalias: number; testadas: number; kimberlitos: number; mineralizados: number; descartados: number };
   por_estado_sondagem: Record<string, number>;
   por_mineral: { mineral: string; projectos: number; area_km2: number }[];
 }
@@ -398,3 +453,194 @@ export interface ResultadoImportacao {
 }
 
 export type Tom = "ok" | "warn" | "danger" | "info" | "neutral" | "copper" | "teal";
+
+/* ---------------------------------------------------------------- catálogos (Fase 2) */
+export interface CampoCatalogo {
+  chave: string;
+  rotulo: string;
+  tipo: "texto" | "numero" | "inteiro" | "lista" | "booleano" | "valores_crm" | "catalogo";
+  opcoes?: string[];
+  catalogo?: string;
+  obrigatorio?: boolean;
+}
+
+export interface TipoCatalogo {
+  tipo: string;
+  rotulo: string;
+  id_guia: string;
+  descricao: string;
+  campos: CampoCatalogo[];
+}
+
+export interface ItemCatalogo {
+  id: string;
+  tipo: string;
+  codigo: string;
+  nome: string;
+  descricao: string | null;
+  ordem: number;
+  activo: boolean;
+  atributos: Record<string, unknown> | null;
+}
+
+export interface ValorCrm {
+  parametro: string;
+  valor: number;
+  desvio: number | null;
+  unidade: string;
+}
+
+/* ---------------------------------------------------------------- alvos e geometria (Fase 3) */
+export interface Alvo {
+  id: string;
+  company_id: string;
+  project_id: string;
+  codigo: string;
+  nome: string | null;
+  origem: string;
+  sistema_coordenadas: string | null;
+  centro_x: number | null;
+  centro_y: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  contorno: GeoJSON | null;
+  area_ha: number | null;
+  estado: string;
+  prioridade: string;
+  descricao: string | null;
+  criado_em: string;
+  actualizado_em: string;
+  num_furos: number;
+  num_amostras: number;
+}
+
+export interface OpcoesAlvo {
+  origens: Record<string, string>;
+  estados: Record<string, string>;
+  prioridades: Record<string, string>;
+  metodos_levantamento: string[];
+}
+
+export interface GeometriaImportada {
+  geometria: GeoJSON;
+  area_km2: number;
+  area_ha: number;
+  centro: { latitude: number; longitude: number };
+  epsg_origem: number | null;
+  sistema_coordenadas: string | null;
+  vertices: number;
+}
+
+/* ---------------------------------------------------------------- Fase 4 */
+export interface Custodia {
+  entregue_por: string | null;
+  recebido_por: string | null;
+  data: string | null;
+  selos: string | null;
+}
+
+export interface OpcoesAmostra {
+  tipos: Record<string, string>;
+  qaqc: Record<string, string>;
+  destinos: Record<string, string>;
+  metodos_concentracao: Record<string, string>;
+}
+
+export interface Processamento {
+  id: string;
+  sample_id: string;
+  data_entrada: string;
+  data_tratamento: string | null;
+  massa_tratada_t: number | null;
+  corte_inferior_mm: number | null;
+  corte_superior_mm: number | null;
+  metodo_concentracao: string | null;
+  massa_concentrado_kg: number | null;
+  rendimento_pct: number | null;
+  responsavel_id: string | null;
+  testemunhas: string[] | null;
+  notas: string | null;
+  criado_em: string;
+  avisos: string[];
+}
+
+export interface ClasseDtc { pedras: number; ct: number }
+
+export interface ResultadoDiamante {
+  id: string;
+  sample_id: string;
+  amostra_codigo: string;
+  processing_id: string | null;
+  numero_pedras: number;
+  peso_total_ct: number;
+  maior_pedra_ct: number | null;
+  distribuicao: Record<string, ClasseDtc> | null;
+  qualidade: { gema_pct?: number | null; quase_gema_pct?: number | null; industrial_pct?: number | null; cor?: string | null } | null;
+  data_resultado: string | null;
+  notas: string | null;
+  corte_inferior_mm: number | null;
+  massa_tratada_t: number | null;
+  teor_ct_t: number | null;
+  teor_ct_100t: number | null;
+  teor_ct_m3: number | null;
+  avisos: string[];
+  criado_em: string;
+}
+
+export interface ResumoDiamantes {
+  por_corte: { corte_inferior_mm: number | null; amostras: number; pedras: number; ct: number; massa_t: number; teor_medio_ct_100t: number | null }[];
+  distribuicao: { classe: string; pedras: number; ct: number }[];
+  avisos: string[];
+}
+
+export interface GraoAnalisado {
+  grao: string;
+  cr2o3: number | null;
+  cao: number | null;
+  mgo: number | null;
+  tio2: number | null;
+  classificacao_auto?: string | null;
+}
+
+export interface RegistoIndicador {
+  id: string;
+  sample_id: string;
+  amostra_codigo: string;
+  mineral: string;
+  fracao_mm: string | null;
+  contagem_graos: number;
+  massa_kg: number | null;
+  massa_usada_kg: number | null;
+  abundancia_graos_kg: number | null;
+  abundancia_graos_10kg: number | null;
+  analises: GraoAnalisado[];
+  graos_g10: number;
+  classificacao: string | null;
+  notas: string | null;
+}
+
+export interface MapaIndicadores {
+  pontos: { amostra: string; latitude: number; longitude: number; graos: number; abundancia_graos_kg: number }[];
+  granadas: { amostra: string; grao: string; cr2o3: number; cao: number; classificacao: string | null }[];
+  linha_g10: { descricao: string; a: number; b: number };
+}
+
+export interface ControloPadrao { amostra: string; crm: string; parametro: string; unidade: string; valor: number; certificado: number; desvio: number; z: number; data: string; estado: string }
+export interface ControloBranco { amostra: string; parametro: string; unidade: string; valor: number; abaixo_ld: boolean; limite_deteccao: number | null; estado: string }
+export interface ControloDuplicado { original: string; duplicado: string; parametro: string; unidade: string; valor_original: number; valor_duplicado: number; diferenca_relativa_pct: number; estado: string }
+
+export interface LoteQaqc {
+  lote: string;
+  amostras: number;
+  padroes: ControloPadrao[];
+  brancos: ControloBranco[];
+  duplicados: ControloDuplicado[];
+  controlos: number;
+  falhas: number;
+  avisos: number;
+  sugestao: string;
+  estado: string;
+  comentario: string | null;
+  decidido_por: string | null;
+  decidido_em: string | null;
+}
