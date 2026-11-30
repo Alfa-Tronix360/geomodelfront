@@ -875,3 +875,28 @@ h1, h2, h3, h4, p { margin: 0; }
   .v3d__ramp { width: 130px; }
   .v3d__card { left: 10px; right: 10px; top: auto; bottom: 10px; }
 }
+
+/* ------------------------------------------------------------------ Fase 5: fases dos trabalhos, Table 1 */
+.fases { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fases__item {
+  display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+}
+.fases__num {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: var(--surface-2, #f1f1f1); color: var(--ink-2);
+}
+.fases__nome { font-weight: 600; font-size: 13.5px; }
+.fases__nota { font-size: 12px; color: var(--ink-3, #777); margin-top: 2px; }
+.fases__item--feita .fases__num { background: var(--success, #2f8f5b); color: #fff; }
+.fases__item--actual { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.fases__item--actual .fases__num { background: var(--primary); color: #fff; }
+.fases__item--futura { opacity: 0.7; }
+
+.t1-seccao { margin-top: 4px; }
+.t1-linha { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 2fr) 150px minmax(180px, 1.4fr); gap: 10px;
+  padding: 10px 14px; border-top: 1px solid var(--line); align-items: start; font-size: 12.5px; }
+.t1-linha--cab { font-weight: 700; color: var(--ink-2); background: var(--surface-2, #f6f6f6); font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+.t1-dados { color: var(--ink-2); line-height: 1.45; }
+.t1-sugerido { font-size: 11px; color: var(--ink-3, #777); margin-top: 3px; }
+@media (max-width: 900px) { .t1-linha { grid-template-columns: 1fr; } }

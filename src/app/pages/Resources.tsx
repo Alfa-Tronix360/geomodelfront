@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Calculator, Gem, Pencil, Plus, ShieldCheck, Trash2, TrendingUp,
@@ -6,7 +6,9 @@ import {
 import { api, mensagemErro, qs } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Dashboard, Estimativa, Modelo, Pagina, Projecto } from "@/app/services/types";
+import type {
+  Alvo, ApoioCategorias, Dashboard, Estimativa, Modelo, Pagina, Projecto, SugestaoCategoria, SugestaoDiamantes,
+} from "@/app/services/types";
 import {
   corMineral, formatarMetal, formatarMetalPorCommodity, formatarNumero, formatarToneladas, rotuloEstado,
 } from "@/app/services/format";
@@ -28,12 +30,32 @@ interface FormEstimativa {
   densidade: string;
   volume_m3: string;
   estado: string;
+  // Fase 5
+  dominio: string;
+  target_id: string;
+  data_referencia: string;
+  metodologia: string;
+  categoria: string;
+  metodologia_secundaria: string;
+  categoria_secundaria: string;
+  classificacao_justificacao: string;
+  corte_inferior_mm: string;
+  valor_usd_ct: string;
+  pc_nome: string;
+  pc_organismo: string;
+  pc_numero: string;
 }
 
 const FORM_VAZIO: FormEstimativa = {
   project_id: "", model_id: "", nome: "", metodo: "idw", commodity: "", teor_corte: "", teor_medio: "",
   unidade_teor: "ppm", densidade: "", volume_m3: "", estado: "rascunho",
+  dominio: "", target_id: "", data_referencia: "", metodologia: "", categoria: "", metodologia_secundaria: "",
+  categoria_secundaria: "", classificacao_justificacao: "", corte_inferior_mm: "", valor_usd_ct: "",
+  pc_nome: "", pc_organismo: "", pc_numero: "",
 };
+
+const texto = (v: number | string | null | undefined) => (v === null || v === undefined ? "" : String(v));
+const numeroOuNulo = (v: string) => (v === "" ? null : Number(v));
 
 const METODOS = ["idw", "kriging", "vizinho_mais_proximo", "manual"];
 const ESTADOS = [
@@ -84,11 +106,20 @@ export default function ResourcesPage() {
   const [aGravar, setAGravar] = useState(false);
   const [erroForm, setErroForm] = useState("");
   const [aEliminar, setAEliminar] = useState<Estimativa | null>(null);
+  const [sugestoes, setSugestoes] = useState<SugestaoCategoria[] | null>(null);
+  const [apoioDiamantes, setApoioDiamantes] = useState<SugestaoDiamantes | null>(null);
+  const [alvos, setAlvos] = useState<Alvo[]>([]);
   const [aApagar, setAApagar] = useState(false);
   const limite = 12;
 
   const { dados: projetos } = useFetch<Pagina<Projecto>>(() => api.get("/projects?limit=200"), []);
   const { dados: modelos } = useFetch<Pagina<Modelo>>(() => api.get("/models?limit=500"), []);
+  // Fase 5: categorias por metodologia (catálogo) para o formulário
+  const { dados: apoio } = useFetch<ApoioCategorias>(() => api.get("/resources/apoio/categorias"), []);
+  useEffect(() => {
+    if (!modal || !form.project_id) { setAlvos([]); return; }
+    api.get<Pagina<Alvo>>(`/targets?project_id=${form.project_id}&limit=200`).then((r) => setAlvos(r.items)).catch(() => setAlvos([]));
+  }, [modal, form.project_id]);
   // F1-04: os totais vêm da mesma consulta do Dashboard e do projecto (não da página visível)
   const resumo = useFetch<Dashboard>(() => api.get(`/resources/resumo${qs({ project_id: projecto })}`), [projecto]);
   const { dados, carregando, erro, recarregar } = useFetch<Pagina<Estimativa>>(
@@ -126,13 +157,30 @@ export default function ResourcesPage() {
   // F4-J5: em projectos de diamantes não há ppm, g/t nem metal contido — só ct/100 t ou ct/t
   const diamante = projetos?.items.find((p) => p.id === form.project_id)?.tipo_commodity === "diamante";
   const unidadesForm = diamante ? ["ct/100t", "ct/t"] : UNIDADES;
+  // F5-05: valor in situ = quilates × USD/ct; por tonelada = ct/t × USD/ct
+  const usdCt = form.valor_usd_ct === "" ? null : Number(form.valor_usd_ct);
+  const valorPrevisto = diamante && metalPrevisto !== null && usdCt !== null && teorMedio !== null
+    ? { total: metalPrevisto * usdCt, porT: (form.unidade_teor === "ct/t" ? teorMedio : teorMedio / 100) * usdCt }
+    : null;
   const densidadeImpossivel = densidade !== null && (densidade < DENSIDADE_LIMITES.min || densidade > DENSIDADE_LIMITES.max);
   const densidadeInvulgar = densidade !== null && !densidadeImpossivel
     && (densidade < DENSIDADE_LIMITES.avisoMin || densidade > DENSIDADE_LIMITES.avisoMax);
 
+  function comProjecto(base: FormEstimativa, projectId: string): FormEstimativa {
+    const escolhido = projetos?.items.find((p) => p.id === projectId);
+    return {
+      ...base, project_id: projectId,
+      metodologia: escolhido?.metodologia ?? "",
+      metodologia_secundaria: escolhido?.metodologia_secundaria ?? "",
+      ...(escolhido?.tipo_commodity === "diamante" ? { unidade_teor: "ct/100t", commodity: "Diamante" } : {}),
+    };
+  }
+
   function abrirNovo() {
     setEditando(null);
-    setForm({ ...FORM_VAZIO, project_id: projecto || projetos?.items[0]?.id || "" });
+    setSugestoes(null);
+    setApoioDiamantes(null);
+    setForm(comProjecto({ ...FORM_VAZIO, data_referencia: new Date().toISOString().slice(0, 10) }, projecto || projetos?.items[0]?.id || ""));
     setErroForm("");
     setModal(true);
   }
@@ -151,13 +199,54 @@ export default function ResourcesPage() {
       densidade: estimativa.densidade === null ? "" : String(estimativa.densidade),
       volume_m3: estimativa.volume_m3 === null ? "" : String(estimativa.volume_m3),
       estado: estimativa.estado,
+      dominio: texto(estimativa.dominio),
+      target_id: texto(estimativa.target_id),
+      data_referencia: texto(estimativa.data_referencia),
+      metodologia: texto(estimativa.metodologia),
+      categoria: texto(estimativa.categoria),
+      metodologia_secundaria: texto(estimativa.metodologia_secundaria),
+      categoria_secundaria: texto(estimativa.categoria_secundaria),
+      classificacao_justificacao: "",
+      corte_inferior_mm: texto(estimativa.corte_inferior_mm),
+      valor_usd_ct: texto(estimativa.valor_usd_ct),
+      pc_nome: texto(estimativa.pessoa_competente?.nome),
+      pc_organismo: texto(estimativa.pessoa_competente?.organismo),
+      pc_numero: texto(estimativa.pessoa_competente?.numero_membro),
     });
+    setSugestoes(null);
+    setApoioDiamantes(null);
     setErroForm("");
     setModal(true);
   }
 
   function actualizar<K extends keyof FormEstimativa>(campo: K, valor: FormEstimativa[K]) {
     setForm((actual) => ({ ...actual, [campo]: valor }));
+  }
+
+  async function sugerirSecundaria() {
+    try {
+      const r = await api.get<ApoioCategorias>(`/resources/apoio/categorias${qs({
+        metodologia: form.metodologia, categoria: form.categoria, para_metodologia: form.metodologia_secundaria })}`);
+      setSugestoes(r.sugestoes);
+    } catch (e) {
+      setErroForm(mensagemErro(e));
+    }
+  }
+
+  async function calcularDasAmostras() {
+    try {
+      const r = await api.get<SugestaoDiamantes>(`/resources/apoio/diamantes${qs({
+        project_id: form.project_id, target_id: form.target_id, corte_inferior_mm: form.corte_inferior_mm })}`);
+      setApoioDiamantes(r);
+      setForm((f) => ({
+        ...f,
+        densidade: r.densidade != null ? String(r.densidade) : f.densidade,
+        teor_medio: r.teor_medio_ct_100t != null ? String(f.unidade_teor === "ct/t" ? r.teor_medio_ct_100t / 100 : r.teor_medio_ct_100t) : f.teor_medio,
+        corte_inferior_mm: r.corte_inferior_mm != null ? String(r.corte_inferior_mm) : f.corte_inferior_mm,
+      }));
+    } catch (e) {
+      setErroForm(mensagemErro(e));
+    }
   }
 
   async function gravar() {
@@ -174,6 +263,18 @@ export default function ResourcesPage() {
       densidade: form.densidade === "" ? null : Number(form.densidade),
       volume_m3: form.volume_m3 === "" ? null : Number(form.volume_m3),
       estado: form.estado,
+      dominio: form.dominio.trim() || null,
+      target_id: form.target_id || null,
+      data_referencia: form.data_referencia || null,
+      metodologia: form.metodologia || null,
+      categoria: form.categoria || null,
+      metodologia_secundaria: form.metodologia_secundaria || null,
+      categoria_secundaria: form.categoria_secundaria || null,
+      corte_inferior_mm: numeroOuNulo(form.corte_inferior_mm),
+      valor_usd_ct: numeroOuNulo(form.valor_usd_ct),
+      pessoa_competente: form.pc_nome.trim() ? { nome: form.pc_nome, organismo: form.pc_organismo, numero_membro: form.pc_numero } : null,
+      // F5-14: só se envia quando escrita (obrigatória ao atribuir ou mudar a categoria)
+      ...(form.classificacao_justificacao.trim() ? { classificacao_justificacao: form.classificacao_justificacao.trim() } : {}),
     };
     try {
       if (editando) {
@@ -226,7 +327,7 @@ export default function ResourcesPage() {
       cabecalho: "Estimativa",
       render: (estimativa) => (
         <div>
-          <div className="table__primary">{estimativa.nome}</div>
+          <Link to={`/recursos/${estimativa.id}`} className="table__primary" style={{ color: "var(--primary)" }}>{estimativa.nome}</Link>
           <div className="table__secondary">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
               <i style={{ width: 8, height: 8, borderRadius: 3, background: corMineral(estimativa.commodity) }} />
@@ -273,13 +374,28 @@ export default function ResourcesPage() {
             {formatarMetal(estimativa.metal_contido, estimativa.unidade_metal ?? unidadeMetal(estimativa.unidade_teor), estimativa.commodity)}
           </span>
           <div className="table__secondary">
-            médio {estimativa.teor_medio ?? "—"} · corte {estimativa.teor_corte ?? "—"} {estimativa.unidade_teor}
+            {estimativa.unidade_metal === "ct"
+              ? <>médio {estimativa.teor_medio ?? "—"} {estimativa.unidade_teor} · corte inf. {estimativa.corte_inferior_mm ?? "—"} mm
+                  {estimativa.valor_usd_total != null && <> · {formatarNumero(estimativa.valor_usd_total / 1e6, 1)} M USD</>}</>
+              : <>médio {estimativa.teor_medio ?? "—"} · corte {estimativa.teor_corte ?? "—"} {estimativa.unidade_teor}</>}
           </div>
           {(estimativa.avisos ?? []).map((aviso) => (
             <div key={aviso} className="table__secondary" style={{ color: "var(--warning)" }} title={aviso}>⚠ {aviso}</div>
           ))}
         </div>
       ),
+    },
+    {
+      chave: "classificacao",
+      cabecalho: "Classificação",
+      render: (estimativa) => estimativa.categoria ? (
+        <div>
+          <Badge tom="teal">{estimativa.categoria}</Badge>
+          <div className="table__secondary">
+            {estimativa.metodologia}{estimativa.categoria_secundaria ? ` · ${estimativa.metodologia_secundaria}: ${estimativa.categoria_secundaria}` : ""}
+          </div>
+        </div>
+      ) : <span className="muted">—</span>,
     },
     { chave: "estado", cabecalho: "Estado", render: (estimativa) => <EstadoBadge estado={estimativa.estado} /> },
     {
@@ -420,9 +536,7 @@ export default function ResourcesPage() {
           <div className="form-grid">
             <Field label="Projecto" required className="span-2">
               <select className="select" value={form.project_id} disabled={Boolean(editando)} onChange={(e) => {
-                const escolhido = projetos?.items.find((p) => p.id === e.target.value);
-                setForm((f) => ({ ...f, project_id: e.target.value,
-                  ...(escolhido?.tipo_commodity === "diamante" ? { unidade_teor: "ct/100t", commodity: "Diamante" } : {}) }));
+                setForm((f) => comProjecto({ ...f, target_id: "" }, e.target.value));
               }}>
                 <option value="">Seleccionar projecto…</option>
                 {projetos?.items.map((item) => <option key={item.id} value={item.id}>{item.codigo} · {item.nome}</option>)}
@@ -451,15 +565,26 @@ export default function ResourcesPage() {
             <Field label="Volume (m³)">
               <input className="input" type="number" min="0" step="any" value={form.volume_m3} onChange={(e) => actualizar("volume_m3", e.target.value)} />
             </Field>
-            <Field label="Densidade (t/m³)" hint="Habitual 1,5–5,0 t/m³">
+            <Field label="Densidade (t/m³)" hint={diamante ? "Diamantes: 1,8–3,2 t/m³ (média das amostras do domínio)" : "Habitual 1,5–5,0 t/m³"}>
               <input className="input" type="number" min={DENSIDADE_LIMITES.min} max={DENSIDADE_LIMITES.max} step="any" value={form.densidade} onChange={(e) => actualizar("densidade", e.target.value)} />
             </Field>
             <Field label="Teor médio" required hint="Usado no cálculo do metal contido">
               <input className="input" type="number" min="0" step="any" value={form.teor_medio} onChange={(e) => actualizar("teor_medio", e.target.value)} />
             </Field>
-            <Field label="Teor de corte" hint="Só define o que entra na estimativa">
-              <input className="input" type="number" min="0" step="any" value={form.teor_corte} onChange={(e) => actualizar("teor_corte", e.target.value)} />
-            </Field>
+            {diamante ? (
+              <>
+                <Field label="Corte inferior (mm)" required hint="O teor só é comparável com o mesmo corte">
+                  <input className="input" type="number" min="0" step="any" value={form.corte_inferior_mm} onChange={(e) => actualizar("corte_inferior_mm", e.target.value)} />
+                </Field>
+                <Field label="Valor médio (USD/ct)" hint="Avaliação de parcela">
+                  <input className="input" type="number" min="0" step="any" value={form.valor_usd_ct} onChange={(e) => actualizar("valor_usd_ct", e.target.value)} />
+                </Field>
+              </>
+            ) : (
+              <Field label="Teor de corte" hint="Só define o que entra na estimativa">
+                <input className="input" type="number" min="0" step="any" value={form.teor_corte} onChange={(e) => actualizar("teor_corte", e.target.value)} />
+              </Field>
+            )}
             <Field label="Unidade do teor">
               <select className="select" value={form.unidade_teor} onChange={(e) => actualizar("unidade_teor", e.target.value)}>
                 {unidadesForm.map((item) => <option key={item} value={item}>{item}</option>)}
@@ -475,7 +600,95 @@ export default function ResourcesPage() {
                 ))}
               </select>
             </Field>
+            <Field label={diamante ? "Domínio / fácies" : "Domínio"}>
+              <input className="input" value={form.dominio} onChange={(e) => actualizar("dominio", e.target.value)} placeholder={diamante ? "Ex.: TKB, VK, cratera" : "Ex.: zona oxidada"} list="dominios-form" />
+              <datalist id="dominios-form">
+                {(diamante ? ["TKB", "VK", "HK", "TK", "CRA-EPI", "CRA-PIR"] : []).map((d) => <option key={d} value={d} />)}
+              </datalist>
+            </Field>
+            <Field label="Alvo / corpo" hint="Limita QA/QC, malha e amostras ao alvo">
+              <select className="select" value={form.target_id} onChange={(e) => actualizar("target_id", e.target.value)}>
+                <option value="">Todo o projecto</option>
+                {alvos.map((a) => <option key={a.id} value={a.id}>{a.codigo}{a.nome ? ` — ${a.nome}` : ""}</option>)}
+              </select>
+            </Field>
+            <Field label="Data de referência">
+              <input className="input" type="date" value={form.data_referencia} onChange={(e) => actualizar("data_referencia", e.target.value)} />
+            </Field>
           </div>
+
+          <div className="section-title" style={{ marginTop: 4, fontWeight: 700, fontSize: 13 }}>Classificação (F5-01)</div>
+          <div className="form-grid">
+            <Field label="Norma / metodologia">
+              <select className="select" value={form.metodologia} onChange={(e) => setForm((f) => ({ ...f, metodologia: e.target.value, categoria: "" }))}>
+                <option value="">Por definir</option>
+                {(apoio?.metodologias ?? []).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
+            <Field label="Categoria" hint={apoio && form.categoria && apoio.exigem_qaqc.includes(form.categoria) ? "Exige QA/QC aprovado (F5-17)" : undefined}>
+              <select className="select" value={form.categoria} disabled={!form.metodologia} onChange={(e) => actualizar("categoria", e.target.value)}>
+                <option value="">Sem categoria</option>
+                {(apoio?.categorias[form.metodologia] ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label="Metodologia secundária" hint="Dupla apresentação (F5-08)">
+              <select className="select" value={form.metodologia_secundaria} onChange={(e) => { setSugestoes(null); setForm((f) => ({ ...f, metodologia_secundaria: e.target.value, categoria_secundaria: "" })); }}>
+                <option value="">Nenhuma</option>
+                {(apoio?.metodologias ?? []).filter((m) => m !== form.metodologia).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </Field>
+            <Field label="Categoria secundária" hint="A correspondência é sugerida, nunca automática (F5-14)">
+              <div className="row" style={{ gap: 6 }}>
+                <select className="select" style={{ flex: 1, minWidth: 0 }} value={form.categoria_secundaria} disabled={!form.metodologia_secundaria} onChange={(e) => actualizar("categoria_secundaria", e.target.value)}>
+                  <option value="">Sem categoria</option>
+                  {(apoio?.categorias[form.metodologia_secundaria] ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <button type="button" className="btn btn--secondary btn--sm" disabled={!form.categoria || !form.metodologia_secundaria} onClick={() => void sugerirSecundaria()}>Sugerir</button>
+              </div>
+              {sugestoes && (
+                <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: "wrap", fontSize: 12 }}>
+                  {sugestoes.length === 0 ? <span className="muted">Sem correspondência no catálogo.</span> : sugestoes.map((s) => (
+                    <button key={s.categoria} type="button" className="btn btn--ghost btn--sm" title={s.nota} onClick={() => actualizar("categoria_secundaria", s.categoria)}>
+                      Usar {s.categoria}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Field>
+            <Field label="Justificação da classificação" className="span-2"
+              hint={editando?.classificacao_justificacao ? `Actual: ${editando.classificacao_justificacao}` : "Obrigatória ao atribuir ou mudar a categoria — fica registado quem atribuiu e quando"}>
+              <textarea className="textarea" rows={2} value={form.classificacao_justificacao} onChange={(e) => actualizar("classificacao_justificacao", e.target.value)} />
+            </Field>
+            {(["JORC", "SAMREC", "NI 43-101"].includes(form.metodologia) || ["JORC", "SAMREC", "NI 43-101"].includes(form.metodologia_secundaria)) && (
+              <>
+                <Field label="Pessoa Competente" hint="Por omissão, a do projecto">
+                  <input className="input" value={form.pc_nome} onChange={(e) => actualizar("pc_nome", e.target.value)} placeholder="Nome" />
+                </Field>
+                <Field label="Organismo / nº de membro">
+                  <div className="row" style={{ gap: 6 }}>
+                    <input className="input" value={form.pc_organismo} onChange={(e) => actualizar("pc_organismo", e.target.value)} placeholder="Organismo" />
+                    <input className="input" value={form.pc_numero} onChange={(e) => actualizar("pc_numero", e.target.value)} placeholder="Nº" />
+                  </div>
+                </Field>
+              </>
+            )}
+          </div>
+
+          {diamante && (
+            <div className="row" style={{ gap: 10, alignItems: "center" }}>
+              <button type="button" className="btn btn--secondary btn--sm" disabled={!form.project_id} onClick={() => void calcularDasAmostras()}>
+                <Calculator size={14} /> Densidade e teor a partir das amostras
+              </button>
+              <span className="muted" style={{ fontSize: 12 }}>Densidade = média das amostras do domínio; teor = ponderado pela massa tratada, com o mesmo corte (F5-05).</span>
+            </div>
+          )}
+          {apoioDiamantes && (
+            <div className="alert alert--info" style={{ fontSize: 12.5 }}>
+              Densidade {apoioDiamantes.densidade ?? "—"} t/m³ ({apoioDiamantes.amostras_densidade} amostras) ·{" "}
+              {apoioDiamantes.cortes.map((c) => `corte ${c.corte_inferior_mm} mm: ${c.teor_medio_ct_100t} ct/100 t (${c.amostras} amostras)`).join(" · ") || "sem resultados de diamantes"}
+              {apoioDiamantes.avisos.map((a) => <div key={a} style={{ color: "var(--warning)" }}>⚠ {a}</div>)}
+            </div>
+          )}
 
           {densidadeImpossivel && (
             <div className="alert alert--danger">
@@ -496,10 +709,17 @@ export default function ResourcesPage() {
               <span>{diamante ? "Quilates contidos previstos" : "Metal contido previsto"}</span>
               <strong>{formatarMetal(metalPrevisto, unidadeMetal(form.unidade_teor), form.commodity)}</strong>
             </div>
-            <div className="info-box">
-              <span>Fórmula</span>
-              <strong style={{ fontSize: 12.5 }}>volume × densidade × teor médio</strong>
-            </div>
+            {diamante ? (
+              <div className="info-box">
+                <span>Valor in situ previsto</span>
+                <strong style={{ fontSize: 13.5 }}>{valorPrevisto ? `${formatarNumero(valorPrevisto.total / 1e6, 2)} M USD · ${formatarNumero(valorPrevisto.porT, 2)} USD/t` : "—"}</strong>
+              </div>
+            ) : (
+              <div className="info-box">
+                <span>Fórmula</span>
+                <strong style={{ fontSize: 12.5 }}>volume × densidade × teor médio</strong>
+              </div>
+            )}
           </div>
         </div>
       </Modal>

@@ -2,15 +2,16 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, CheckCircle2, Cuboid, FileText, Layers, Pencil, Plus,
-  ShieldCheck, Trash2,
+  ShieldCheck, Trash2, Upload,
 } from "lucide-react";
 import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Dominio, Litologia, Modelo, Pagina, Projecto, Versao } from "@/app/services/types";
+import type { Dominio, Litologia, Malha, Modelo, Pagina, Projecto, Versao } from "@/app/services/types";
 import {
-  formatarData, formatarDataHora, rotuloEstado,
+  formatarData, formatarDataHora, formatarNumero, rotuloEstado,
 } from "@/app/services/format";
+import { Cena3D } from "@/app/components/Cena3D";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
   ErrorBox, EstadoBadge, Field, InfoBox, Kpi, Loading, Modal, PageHeader, Tabs, type Coluna,
@@ -24,6 +25,7 @@ interface FormDominio {
   descricao: string;
   cor: string;
   lithology_id: string;
+  volume_m3: string;
 }
 
 interface FormVersao {
@@ -34,6 +36,7 @@ interface FormVersao {
   ficheiro_chave: string;
   ficheiro_url: string;
   formato: string;
+  software_origem: string;
 }
 
 interface FormModelo {
@@ -43,15 +46,19 @@ interface FormModelo {
   estado: string;
 }
 
-const DOMINIO_VAZIO: FormDominio = { codigo: "", nome: "", descricao: "", cor: "#0f766e", lithology_id: "" };
+const DOMINIO_VAZIO: FormDominio = { codigo: "", nome: "", descricao: "", cor: "#0f766e", lithology_id: "", volume_m3: "" };
 const VERSAO_VAZIA: FormVersao = {
   numero_versao: "", nome: "", descricao: "", estado: "rascunho", ficheiro_chave: "",
-  ficheiro_url: "", formato: "",
+  ficheiro_url: "", formato: "", software_origem: "",
+};
+// F6-15: software de origem do modelo
+const SOFTWARES: Record<string, string> = {
+  leapfrog: "Leapfrog", micromine: "Micromine", surpac: "Surpac", datamine: "Datamine", outro: "Outro",
 };
 
 const TIPOS_MODELO = ["superficie", "solido", "bloco", "combinado"];
 const ESTADOS_MODELO = ["rascunho", "validado", "arquivado"];
-const FORMATOS = ["obj", "stl", "las", "geojson", "dxf", "shp", "outro"];
+const FORMATOS = ["dxf", "obj", "00t", "stl", "las", "geojson", "shp", "outro"];
 
 export default function ModelDetailPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -77,6 +84,50 @@ export default function ModelDetailPage() {
   const versoes = useFetch<Versao[]>(() => api.get(`/models/${id}/versions`), [id]);
   const litologias = useFetch<Litologia[]>(() => api.get("/lithologies"), []);
   const projetos = useFetch<Pagina<Projecto>>(() => api.get("/projects?limit=200"), []);
+  // F6-14: sólidos e superfícies (OBJ/DXF) desenhados sobre os furos
+  const malhas = useFetch<Malha[]>(() => api.get(`/models/${id}/meshes`), [id]);
+  const [carga, setCarga] = useState<{ versao: string; dominio: string; ficheiro: File | null }>({ versao: "", dominio: "", ficheiro: null });
+  const [aCarregar, setACarregar] = useState(false);
+  const [vistaTick, setVistaTick] = useState(0);
+
+  async function carregarMalha() {
+    const versaoId = carga.versao || (versoes.dados ?? []).find((v) => v.estado !== "validado")?.id || "";
+    if (!carga.ficheiro || !versaoId) return;
+    setACarregar(true);
+    try {
+      const r = await api.upload<Malha>(`/models/${id}/versions/${versaoId}/meshes`, carga.ficheiro, { domain_id: carga.dominio });
+      toast.sucesso(r.volume_m3 ? `Sólido carregado: ${formatarNumero(r.volume_m3)} m³.` : "Superfície carregada.");
+      setCarga({ ...carga, ficheiro: null });
+      malhas.recarregar();
+      dominios.recarregar();
+      setVistaTick((t) => t + 1);
+    } catch (e) {
+      toast.erro(mensagemErro(e));
+    } finally {
+      setACarregar(false);
+    }
+  }
+
+  async function apagarMalha(malha: Malha) {
+    try {
+      await api.delete(`/models/${id}/meshes/${malha.id}`);
+      toast.sucesso("Sólido apagado.");
+      malhas.recarregar();
+      setVistaTick((t) => t + 1);
+    } catch (e) {
+      toast.erro(mensagemErro(e));
+    }
+  }
+
+  async function validarDominio(dominio: Dominio) {
+    try {
+      await api.post(`/models/${id}/domains/${dominio.id}/validate`);
+      toast.sucesso(`Domínio ${dominio.codigo} validado.`);
+      dominios.recarregar();
+    } catch (e) {
+      toast.erro(mensagemErro(e));
+    }
+  }
 
   const m = modelo.dados;
   const listaDominios = dominios.dados ?? [];
@@ -112,6 +163,7 @@ export default function ModelDetailPage() {
       descricao: dominio.descricao ?? "",
       cor: dominio.cor ?? "#0f766e",
       lithology_id: dominio.lithology_id ?? "",
+      volume_m3: dominio.volume_m3 == null ? "" : String(dominio.volume_m3),
     });
     setErroForm("");
     setModalDominio(true);
@@ -152,6 +204,7 @@ export default function ModelDetailPage() {
       descricao: formDominio.descricao.trim() || null,
       cor: formDominio.cor.trim() || null,
       lithology_id: formDominio.lithology_id || null,
+      volume_m3: formDominio.volume_m3 === "" ? null : Number(formDominio.volume_m3),
     };
     try {
       if (editandoDominio) {
@@ -182,6 +235,7 @@ export default function ModelDetailPage() {
         ficheiro_chave: formVersao.ficheiro_chave.trim() || null,
         ficheiro_url: formVersao.ficheiro_url.trim() || null,
         formato: formVersao.formato || null,
+        software_origem: formVersao.software_origem || null,
       });
       toast.sucesso("Versão criada.");
       setModalVersao(false);
@@ -259,9 +313,23 @@ export default function ModelDetailPage() {
         : <span className="muted">—</span>,
     },
     {
-      chave: "descricao",
-      cabecalho: "Descrição",
-      render: (dominio) => <span className="muted" style={{ fontSize: 12 }}>{dominio.descricao ?? "—"}</span>,
+      chave: "volume",
+      cabecalho: "Volume (m³)",
+      render: (dominio) => (
+        <div>
+          <div className="mono">{dominio.volume_m3 != null ? formatarNumero(dominio.volume_m3) : "—"}</div>
+          {dominio.volume_solido_m3 != null && dominio.volume_solido_m3 !== dominio.volume_m3 && (
+            <div className="table__secondary">sólido: {formatarNumero(dominio.volume_solido_m3)}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      chave: "validado",
+      cabecalho: "Validado",
+      render: (dominio) => dominio.validado_em
+        ? <span style={{ fontSize: 12 }}>{dominio.validado_por_nome ?? "—"}<br /><span className="muted">{formatarDataHora(dominio.validado_em)}</span></span>
+        : <span className="muted">Por validar</span>,
     },
     {
       chave: "acoes",
@@ -269,6 +337,11 @@ export default function ModelDetailPage() {
       alinhar: "right",
       render: (dominio) => (
         <div className="table__actions">
+          {pode("models", "validate") && !dominio.validado_em && (
+            <button className="btn btn--ghost btn--sm" aria-label="Validar domínio" title="Validar volume do domínio" onClick={() => void validarDominio(dominio)}>
+              <ShieldCheck size={14} />
+            </button>
+          )}
           {pode("models", "edit") && (
             <>
               <button className="btn btn--ghost btn--sm" aria-label="Editar domínio" onClick={() => abrirEdicaoDominio(dominio)}>
@@ -296,6 +369,11 @@ export default function ModelDetailPage() {
       ),
     },
     { chave: "estado", cabecalho: "Estado", render: (versao) => <EstadoBadge estado={versao.estado} /> },
+    {
+      chave: "software",
+      cabecalho: "Software",
+      render: (versao) => versao.software_origem ? SOFTWARES[versao.software_origem] ?? versao.software_origem : <span className="muted">—</span>,
+    },
     {
       chave: "formato",
       cabecalho: "Formato",
@@ -416,6 +494,72 @@ export default function ModelDetailPage() {
               <DataTable colunas={colunasVersoes} linhas={listaVersoes} chaveDe={(versao) => versao.id} />
             )}
           </Card>
+
+          <Card>
+            <CardHead
+              titulo="Sólidos e superfícies"
+              hint="OBJ ou DXF (3DFACE) exportados do Leapfrog, Micromine, Surpac ou Datamine, nas coordenadas do projecto"
+            />
+            <CardBody>
+              {pode("models", "edit") && (
+                <div className="row" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap", marginBottom: 14 }}>
+                  <Field label="Versão">
+                    <select className="select" value={carga.versao} onChange={(e) => setCarga({ ...carga, versao: e.target.value })}>
+                      <option value="">Última não validada</option>
+                      {listaVersoes.filter((v) => v.estado !== "validado").map((v) => <option key={v.id} value={v.id}>v{v.numero_versao}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Domínio">
+                    <select className="select" value={carga.dominio} onChange={(e) => setCarga({ ...carga, dominio: e.target.value })}>
+                      <option value="">Sem domínio</option>
+                      {listaDominios.map((d) => <option key={d.id} value={d.id}>{d.codigo} · {d.nome}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Ficheiro (.obj, .dxf)">
+                    <input className="input" type="file" accept=".obj,.dxf" onChange={(e) => setCarga({ ...carga, ficheiro: e.target.files?.[0] ?? null })} />
+                  </Field>
+                  <button className="btn btn--primary btn--sm" disabled={!carga.ficheiro || aCarregar || !listaVersoes.some((v) => v.estado !== "validado")}
+                    onClick={() => void carregarMalha()}>
+                    <Upload size={14} /> {aCarregar ? "A carregar…" : "Carregar"}
+                  </button>
+                </div>
+              )}
+              {!listaVersoes.some((v) => v.estado !== "validado") && pode("models", "edit") && (
+                <p className="muted" style={{ fontSize: 12.5 }}>Crie uma versão (não validada) para carregar sólidos.</p>
+              )}
+              <p className="muted" style={{ fontSize: 12 }}>O .00t do Surpac é binário: exporte o sólido para DXF ou OBJ antes de carregar.</p>
+              {(malhas.dados ?? []).length > 0 && (
+                <table className="table">
+                  <thead><tr><th>Nome</th><th>Versão</th><th>Domínio</th><th>Tipo</th><th>Triângulos</th><th>Volume (m³)</th><th /></tr></thead>
+                  <tbody>
+                    {(malhas.dados ?? []).map((mm) => {
+                      const v = listaVersoes.find((x) => x.id === mm.version_id);
+                      return (
+                        <tr key={mm.id}>
+                          <td>{mm.nome}<div className="table__secondary">{mm.ficheiro}</div></td>
+                          <td>v{v?.numero_versao ?? "?"}</td>
+                          <td>{listaDominios.find((d) => d.id === mm.domain_id)?.codigo ?? "—"}</td>
+                          <td>{mm.tipo === "solido" ? "Sólido" : "Superfície"}</td>
+                          <td className="mono">{formatarNumero(mm.num_triangulos)}</td>
+                          <td className="mono">{mm.volume_m3 != null ? formatarNumero(mm.volume_m3) : "—"}</td>
+                          <td>{pode("models", "edit") && v?.estado !== "validado" && (
+                            <button className="btn btn--ghost btn--sm" aria-label="Apagar sólido" onClick={() => void apagarMalha(mm)}><Trash2 size={13} /></button>
+                          )}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHead titulo="Visualizador 3D" hint={`Sólidos da versão actual (v${m.versao_actual}) sobre os furos do projecto`} />
+            <CardBody>
+              <Cena3D projectId={m.project_id} modelId={m.id} versao={`${m.versao_actual}-${vistaTick}`} altura={460} />
+            </CardBody>
+          </Card>
         </div>
 
         <div className="stack">
@@ -517,6 +661,9 @@ export default function ModelDetailPage() {
               </select>
             </Field>
             <SeletorCor rotulo="Cor do domínio" valor={formDominio.cor} aoMudar={(cor) => setFormDominio({ ...formDominio, cor })} />
+            <Field label="Volume (m³)" hint="Vazio = volume do sólido fechado carregado; alterar retira a validação">
+              <input className="input" type="number" min="0" step="0.01" value={formDominio.volume_m3} onChange={(e) => setFormDominio({ ...formDominio, volume_m3: e.target.value })} />
+            </Field>
             <Field label="Descrição" className="span-2">
               <textarea className="textarea" value={formDominio.descricao} onChange={(e) => setFormDominio({ ...formDominio, descricao: e.target.value })} />
             </Field>
@@ -544,6 +691,12 @@ export default function ModelDetailPage() {
           <div className="form-grid">
             <Field label="Número da versão" hint="Deixe vazio para usar a próxima sequência">
               <input className="input" type="number" min="1" value={formVersao.numero_versao} onChange={(e) => setFormVersao({ ...formVersao, numero_versao: e.target.value })} />
+            </Field>
+            <Field label="Software de origem">
+              <select className="select" value={formVersao.software_origem} onChange={(e) => setFormVersao({ ...formVersao, software_origem: e.target.value })}>
+                <option value="">Não indicado</option>
+                {Object.entries(SOFTWARES).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              </select>
             </Field>
             <Field label="Formato">
               <select className="select" value={formVersao.formato} onChange={(e) => setFormVersao({ ...formVersao, formato: e.target.value })}>

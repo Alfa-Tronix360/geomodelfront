@@ -24,7 +24,7 @@ const GRUPOS: { titulo: string; listas: string[] }[] = [
   { titulo: "Geologia", listas: ["mineral", "litologia", "alteracao"] },
   { titulo: "Laboratório", listas: ["parametro", "crm", "laboratorio"] },
   { titulo: "Campo", listas: ["sistema_coordenadas", "sonda", "empreiteiro"] },
-  { titulo: "Metodologias", listas: ["fase", "categoria", "malha", "condicionante", "correspondencia", "edicao_codigo"] },
+  { titulo: "Metodologias", listas: ["fase", "entregavel", "categoria", "malha", "condicionante", "correspondencia", "edicao_codigo"] },
 ];
 
 const PROPRIOS: Record<string, { rotulo: string; id_guia: string; descricao: string }> = {

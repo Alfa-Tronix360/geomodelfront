@@ -130,7 +130,15 @@ export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFu
     const cz = Math.max(...collars.map((p) => p.z));
     const v3 = (p: PontoTrajectoria) => new THREE.Vector3(p.x - cx, p.z - cz, -(p.y - cy));
 
+    const solidos = cena.solidos ?? [];
     const todos = cena.furos.flatMap((f) => f.pontos.map(v3));
+    // F6-14: os sólidos também entram na caixa da cena (amostragem dos vértices para não pesar)
+    for (const s of solidos) {
+      const passo = Math.max(3, Math.floor(s.vertices.length / 3 / 200) * 3);
+      for (let i = 0; i + 2 < s.vertices.length; i += passo) {
+        todos.push(v3({ profundidade: 0, x: s.vertices[i], y: s.vertices[i + 1], z: s.vertices[i + 2] }));
+      }
+    }
     const caixa = new THREE.Box3().setFromPoints(todos);
     const tamanho = caixa.getSize(new THREE.Vector3());
     const extensao = Math.max(tamanho.x, tamanho.y, tamanho.z, 20);
@@ -226,6 +234,29 @@ export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFu
       grupo.add(tagObj);
       scene.add(grupo);
     }
+    // --- F6-14: sólidos e superfícies do modelo, semitransparentes sobre os furos
+    solidos.forEach((s, indice) => {
+      const posicoes = new Float32Array(s.vertices.length);
+      for (let i = 0; i + 2 < s.vertices.length; i += 3) {
+        posicoes[i] = s.vertices[i] - cx;
+        posicoes[i + 1] = s.vertices[i + 2] - cz;
+        posicoes[i + 2] = -(s.vertices[i + 1] - cy);
+      }
+      const geometria = new THREE.BufferGeometry();
+      geometria.setAttribute("position", new THREE.BufferAttribute(posicoes, 3));
+      geometria.setIndex(s.faces);
+      geometria.computeVertexNormals();
+      const cor = s.cor || PALETA_LITO[(indice + 3) % PALETA_LITO.length];
+      const malha = new THREE.Mesh(geometria, new THREE.MeshStandardMaterial({
+        color: cor, transparent: true, opacity: s.tipo === "solido" ? 0.38 : 0.55, side: THREE.DoubleSide,
+        depthWrite: false, roughness: 0.7,
+      }));
+      malha.renderOrder = 2;
+      scene.add(malha);
+      const arestas = new THREE.LineSegments(new THREE.EdgesGeometry(geometria, 25),
+        new THREE.LineBasicMaterial({ color: cor, transparent: true, opacity: 0.6 }));
+      scene.add(arestas);
+    });
     scene.traverse((o) => { if (o.userData.etiqueta) o.visible = rotulosRef.current; });
     cenaRef.current = scene;
 

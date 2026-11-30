@@ -16,6 +16,7 @@ import AssaysPage from "@/app/pages/Assays";
 import ModelsPage from "@/app/pages/Models";
 import ModelDetailPage from "@/app/pages/ModelDetail";
 import ResourcesPage from "@/app/pages/Resources";
+import ResourceDetailPage from "@/app/pages/ResourceDetail";
 import ImportsPage from "@/app/pages/Imports";
 import UsersPage from "@/app/pages/Users";
 import RolesPage from "@/app/pages/Roles";
@@ -23,6 +24,7 @@ import AuditPage from "@/app/pages/Audit";
 import CompaniesPage from "@/app/pages/Companies";
 import SettingsPage from "@/app/pages/Settings";
 import CatalogsPage from "@/app/pages/Catalogs";
+import ReportsPage from "@/app/pages/Reports";
 
 /* ------------------------------------------------------------------ ecrãs de contexto */
 function EcraCarregamento() {
@@ -190,6 +192,23 @@ export function App() {
           element={
             <ComPermissao modulo="resources">
               <ResourcesPage />
+            </ComPermissao>
+          }
+        />
+        <Route
+          path="recursos/:id"
+          element={
+            <ComPermissao modulo="resources">
+              <ResourceDetailPage />
+            </ComPermissao>
+          }
+        />
+
+        <Route
+          path="relatorios"
+          element={
+            <ComPermissao modulo="drill_holes">
+              <ReportsPage />
             </ComPermissao>
           }
         />

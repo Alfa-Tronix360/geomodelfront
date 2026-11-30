@@ -136,6 +136,7 @@ export const api = {
   get: <T>(caminho: string) => json<T>("GET", caminho),
   post: <T>(caminho: string, corpo: Corpo = {}) => json<T>("POST", caminho, corpo),
   patch: <T>(caminho: string, corpo: Corpo) => json<T>("PATCH", caminho, corpo),
+  put: <T>(caminho: string, corpo: Corpo) => json<T>("PUT", caminho, corpo),
   delete: <T = null>(caminho: string) => json<T>("DELETE", caminho),
 
   async upload<T>(caminho: string, ficheiro: File, campos: Record<string, string> = {}): Promise<T> {

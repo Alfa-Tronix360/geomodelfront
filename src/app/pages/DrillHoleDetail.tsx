@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowUpRight, CalendarDays, Compass, FlaskConical, Layers, Mountain,
+  ArrowLeft, ArrowUpRight, CalendarDays, Compass, Download, FlaskConical, Layers, Mountain,
   Pencil, Plus, Ruler, Trash2,
 } from "lucide-react";
 import { api, mensagemErro } from "@/app/services/api";
@@ -37,11 +37,29 @@ interface FormIntervalo {
   descricao: string;
   recuperacao_pct: string;
   rqd_pct: string;
+  zona_mineralizada: string;
+  dominio: string;
+  cor: string;
+  granulometria: string;
+  grau_alteracao: string;
+  xenolitos_pct: string;
+  xenolitos_tipo: string;
+  indicadores_visiveis: string;
+  indicadores_quais: string;
+  contacto: string;
 }
+
+const GRAUS_ALTERACAO = [["fresco", "Fresco"], ["fraco", "Fraco"], ["moderado", "Moderado"], ["forte", "Forte"], ["completo", "Completo"]];
+const CONTACTOS: Record<string, string> = { topo_kimberlito: "Topo do kimberlito", base_cobertura: "Base da cobertura" };
+const simNao = (v: boolean | null | undefined) => (v === true ? "sim" : v === false ? "nao" : "");
+const deSimNao = (v: string) => (v === "sim" ? true : v === "nao" ? false : null);
+const numOuNulo = (v: string) => (v === "" ? null : Number(v));
 
 const SURVEY_VAZIO: FormSurvey = { profundidade: "", azimute: "", inclinacao: "", metodo: "" };
 const INTERVALO_VAZIO: FormIntervalo = {
   de: "", ate: "", lithology_id: "", alteracao: "", descricao: "", recuperacao_pct: "", rqd_pct: "",
+  zona_mineralizada: "", dominio: "", cor: "", granulometria: "", grau_alteracao: "", xenolitos_pct: "",
+  xenolitos_tipo: "", indicadores_visiveis: "", indicadores_quais: "", contacto: "",
 };
 
 export default function DrillHoleDetailPage() {
@@ -64,6 +82,7 @@ export default function DrillHoleDetailPage() {
   const [modalEdicao, setModalEdicao] = useState(false);
   const [formEdicao, setFormEdicao] = useState({
     estado: "planeado", profundidade_final: "", data_inicio: "", data_fim: "", sonda: "", notas: "",
+    diametro: "", empreiteiro: "", motivo_abandono: "", custo_usd: "",
   });
 
   const furo = useFetch<FuroDetalhe>(() => api.get(`/drill-holes/${id}`), [id]);
@@ -73,6 +92,21 @@ export default function DrillHoleDetailPage() {
   const amostras = useFetch<Pagina<Amostra>>(() => api.get(`/samples?drill_hole_id=${id}&limit=100`), [id]);
   const litologias = useFetch<Litologia[]>(() => api.get("/lithologies"), []);
   const alteracoes = useCatalogo("alteracao"); // F2-05
+  const empreiteiros = useCatalogo("empreiteiro"); // FX-S-01 / F2-09
+  const sondas = useCatalogo("sonda");
+  const [aGerarFicha, setAGerarFicha] = useState(false);
+
+  async function descarregarFicha(formato: "pdf" | "docx") {
+    // F6-04: ficha do furo (log litológico + resultados)
+    setAGerarFicha(true);
+    try {
+      await api.descarregar(`/reports/drill-holes/${id}/ficha?formato=${formato}`, `ficha.${formato}`);
+    } catch (e) {
+      toast.erro(mensagemErro(e));
+    } finally {
+      setAGerarFicha(false);
+    }
+  }
 
   const f = furo.dados;
   // F1-09: o projecto vem no próprio furo (projecto_codigo/nome) — não há "Projecto —" enquanto carrega
@@ -169,6 +203,16 @@ export default function DrillHoleDetailPage() {
       descricao: intervalo.descricao ?? "",
       recuperacao_pct: intervalo.recuperacao_pct === null ? "" : String(intervalo.recuperacao_pct),
       rqd_pct: intervalo.rqd_pct === null ? "" : String(intervalo.rqd_pct),
+      zona_mineralizada: simNao(intervalo.zona_mineralizada),
+      dominio: intervalo.dominio ?? "",
+      cor: intervalo.cor ?? "",
+      granulometria: intervalo.granulometria ?? "",
+      grau_alteracao: intervalo.grau_alteracao ?? "",
+      xenolitos_pct: intervalo.xenolitos_pct == null ? "" : String(intervalo.xenolitos_pct),
+      xenolitos_tipo: intervalo.xenolitos_tipo ?? "",
+      indicadores_visiveis: simNao(intervalo.indicadores_visiveis),
+      indicadores_quais: intervalo.indicadores_quais ?? "",
+      contacto: intervalo.contacto ?? "",
     });
     setErroForm("");
     setModalIntervalo(true);
@@ -185,6 +229,16 @@ export default function DrillHoleDetailPage() {
       descricao: formIntervalo.descricao.trim() || null,
       recuperacao_pct: formIntervalo.recuperacao_pct === "" ? null : Number(formIntervalo.recuperacao_pct),
       rqd_pct: formIntervalo.rqd_pct === "" ? null : Number(formIntervalo.rqd_pct),
+      zona_mineralizada: deSimNao(formIntervalo.zona_mineralizada),
+      dominio: formIntervalo.dominio.trim() || null,
+      cor: formIntervalo.cor.trim() || null,
+      granulometria: formIntervalo.granulometria.trim() || null,
+      grau_alteracao: formIntervalo.grau_alteracao || null,
+      xenolitos_pct: numOuNulo(formIntervalo.xenolitos_pct),
+      xenolitos_tipo: formIntervalo.xenolitos_tipo.trim() || null,
+      indicadores_visiveis: deSimNao(formIntervalo.indicadores_visiveis),
+      indicadores_quais: formIntervalo.indicadores_visiveis === "sim" ? formIntervalo.indicadores_quais.trim() || null : null,
+      contacto: formIntervalo.contacto || null,
     };
     try {
       if (intervaloEdicao) {
@@ -197,6 +251,7 @@ export default function DrillHoleDetailPage() {
       setModalIntervalo(false);
       intervalos.recarregar();
       traj.recarregar();
+      furo.recarregar(); // FX-I-04: cobertura e topo do kimberlito
     } catch (e) {
       setErroForm(mensagemErro(e));
     } finally {
@@ -229,6 +284,10 @@ export default function DrillHoleDetailPage() {
       data_fim: f.data_fim ?? "",
       sonda: f.sonda ?? "",
       notas: f.notas ?? "",
+      diametro: f.diametro ?? "",
+      empreiteiro: f.empreiteiro ?? "",
+      motivo_abandono: f.motivo_abandono ?? "",
+      custo_usd: f.custo_usd == null ? "" : String(f.custo_usd),
     });
     setErroForm("");
     setModalEdicao(true);
@@ -245,6 +304,10 @@ export default function DrillHoleDetailPage() {
         data_fim: formEdicao.data_fim || null,
         sonda: formEdicao.sonda.trim() || null,
         notas: formEdicao.notas.trim() || null,
+        diametro: formEdicao.diametro.trim() || null,
+        empreiteiro: formEdicao.empreiteiro || null,
+        motivo_abandono: formEdicao.motivo_abandono.trim() || null,
+        custo_usd: numOuNulo(formEdicao.custo_usd),
       });
       toast.sucesso("Furo actualizado.");
       setModalEdicao(false);
@@ -300,7 +363,12 @@ export default function DrillHoleDetailPage() {
         );
       },
     },
-    { chave: "alteracao", cabecalho: "Alteração", render: (i) => i.alteracao ?? "—" },
+    { chave: "alteracao", cabecalho: "Alteração", render: (i) => [i.alteracao, i.grau_alteracao].filter(Boolean).join(" · ") || "—" },
+    {
+      chave: "zona", cabecalho: "Zona min. / contacto",
+      render: (i) => [i.zona_mineralizada ? "Mineralizada" : null, i.contacto ? CONTACTOS[i.contacto] : null]
+        .filter(Boolean).join(" · ") || "—",
+    },
     {
       chave: "recuperacao",
       cabecalho: "Recuperação / RQD",
@@ -370,6 +438,8 @@ export default function DrillHoleDetailPage() {
         acoes={
           <>
             <button className="btn btn--secondary" onClick={() => navegar(`/amostras?projecto=${f.project_id}&novo=1`)}><FlaskConical size={15} /> Nova amostra</button>
+            <button className="btn btn--secondary" disabled={aGerarFicha} onClick={() => void descarregarFicha("pdf")}><Download size={15} /> Ficha do furo (PDF)</button>
+            <button className="btn btn--ghost" disabled={aGerarFicha} onClick={() => void descarregarFicha("docx")}>Word</button>
             {pode("drill_holes", "edit") && <button className="btn btn--primary" onClick={abrirEdicaoFuro}><Pencil size={15} /> Editar furo</button>}
           </>
         }
@@ -382,6 +452,8 @@ export default function DrillHoleDetailPage() {
         <InfoBox rotulo="Intervalos">{formatarNumero(contagem(intervalos.dados, f.num_intervalos))}</InfoBox>
         <InfoBox rotulo="Amostras">{formatarNumero(amostras.dados?.total ?? f.num_amostras)}</InfoBox>
         <InfoBox rotulo="Comprimento 3D">{traj.carregando && !traj.dados ? "…" : formatarMetros(traj.dados?.comprimento)}</InfoBox>
+        {f.espessura_cobertura != null && <InfoBox rotulo="Espessura de cobertura">{formatarMetros(f.espessura_cobertura)}</InfoBox>}
+        {f.topo_kimberlito != null && <InfoBox rotulo="Topo do kimberlito">{formatarMetros(f.topo_kimberlito)}</InfoBox>}
       </div>
 
       {(f.avisos ?? []).map((aviso) => (
@@ -428,7 +500,14 @@ export default function DrillHoleDetailPage() {
                   <DetailRow rotulo="Azimute / inclinação">{f.azimute ?? "—"}° / {f.inclinacao ?? "—"}°</DetailRow>
                   <DetailRow rotulo="Profundidade prevista">{formatarMetros(f.profundidade_prevista)}</DetailRow>
                   <DetailRow rotulo="Profundidade final">{formatarMetros(f.profundidade_final)}</DetailRow>
+                  <DetailRow rotulo="Diâmetro">{f.diametro ?? "—"}</DetailRow>
                   <DetailRow rotulo="Sonda">{f.sonda ?? "—"}</DetailRow>
+                  <DetailRow rotulo="Empreiteiro">{f.empreiteiro ?? "—"}</DetailRow>
+                  <DetailRow rotulo="Custo">{f.custo_usd != null ? `${formatarNumero(f.custo_usd, 0)} USD` : "—"}</DetailRow>
+                  {f.estado === "abandonado" && <DetailRow rotulo="Motivo de abandono">{f.motivo_abandono ?? "—"}</DetailRow>}
+                  <DetailRow rotulo="Cobertura / topo do kimberlito">
+                    {formatarMetros(f.espessura_cobertura)} / {formatarMetros(f.topo_kimberlito)}
+                  </DetailRow>
                   <DetailRow rotulo="Período">{formatarData(f.data_inicio)} — {formatarData(f.data_fim)}</DetailRow>
                   <DetailRow rotulo="Criado em">{formatarData(f.criado_em)}</DetailRow>
                 </dl>
@@ -634,6 +713,36 @@ export default function DrillHoleDetailPage() {
             </Field>
             <Field label="Recuperação (%)"><input className="input" type="number" min="0" max="100" step="0.1" value={formIntervalo.recuperacao_pct} onChange={(e) => setFormIntervalo({ ...formIntervalo, recuperacao_pct: e.target.value })} /></Field>
             <Field label="RQD (%)"><input className="input" type="number" min="0" max="100" step="0.1" value={formIntervalo.rqd_pct} onChange={(e) => setFormIntervalo({ ...formIntervalo, rqd_pct: e.target.value })} /></Field>
+            <Field label="Grau de alteração">
+              <select className="select" value={formIntervalo.grau_alteracao} onChange={(e) => setFormIntervalo({ ...formIntervalo, grau_alteracao: e.target.value })}>
+                <option value="">—</option>
+                {GRAUS_ALTERACAO.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              </select>
+            </Field>
+            <Field label="Zona mineralizada" hint="Campo próprio, não é uma litologia">
+              <select className="select" value={formIntervalo.zona_mineralizada} onChange={(e) => setFormIntervalo({ ...formIntervalo, zona_mineralizada: e.target.value })}>
+                <option value="">—</option><option value="sim">Sim</option><option value="nao">Não</option>
+              </select>
+            </Field>
+            <Field label="Domínio"><input className="input" value={formIntervalo.dominio} onChange={(e) => setFormIntervalo({ ...formIntervalo, dominio: e.target.value })} /></Field>
+            <Field label="Contacto">
+              <select className="select" value={formIntervalo.contacto} onChange={(e) => setFormIntervalo({ ...formIntervalo, contacto: e.target.value })}>
+                <option value="">—</option>
+                {Object.entries(CONTACTOS).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              </select>
+            </Field>
+            <Field label="Cor"><input className="input" value={formIntervalo.cor} onChange={(e) => setFormIntervalo({ ...formIntervalo, cor: e.target.value })} /></Field>
+            <Field label="Granulometria"><input className="input" value={formIntervalo.granulometria} onChange={(e) => setFormIntervalo({ ...formIntervalo, granulometria: e.target.value })} /></Field>
+            <Field label="Xenólitos (%)"><input className="input" type="number" min="0" max="100" step="0.1" value={formIntervalo.xenolitos_pct} onChange={(e) => setFormIntervalo({ ...formIntervalo, xenolitos_pct: e.target.value })} /></Field>
+            <Field label="Tipo de xenólitos"><input className="input" value={formIntervalo.xenolitos_tipo} onChange={(e) => setFormIntervalo({ ...formIntervalo, xenolitos_tipo: e.target.value })} /></Field>
+            <Field label="Minerais indicadores visíveis">
+              <select className="select" value={formIntervalo.indicadores_visiveis} onChange={(e) => setFormIntervalo({ ...formIntervalo, indicadores_visiveis: e.target.value })}>
+                <option value="">—</option><option value="sim">Sim</option><option value="nao">Não</option>
+              </select>
+            </Field>
+            {formIntervalo.indicadores_visiveis === "sim" && (
+              <Field label="Quais"><input className="input" placeholder="granada, ilmenite…" value={formIntervalo.indicadores_quais} onChange={(e) => setFormIntervalo({ ...formIntervalo, indicadores_quais: e.target.value })} /></Field>
+            )}
             <Field label="Descrição" className="span-2"><textarea className="textarea" value={formIntervalo.descricao} onChange={(e) => setFormIntervalo({ ...formIntervalo, descricao: e.target.value })} /></Field>
           </div>
         </div>
@@ -665,7 +774,28 @@ export default function DrillHoleDetailPage() {
             <Field label="Profundidade final (m)"><input className="input" type="number" min="0" step="0.1" value={formEdicao.profundidade_final} onChange={(e) => setFormEdicao({ ...formEdicao, profundidade_final: e.target.value })} /></Field>
             <Field label="Data de início"><input className="input" type="date" value={formEdicao.data_inicio} onChange={(e) => setFormEdicao({ ...formEdicao, data_inicio: e.target.value })} /></Field>
             <Field label="Data de fim" hint="Não pode ser futura"><input className="input" type="date" max={hojeISO()} value={formEdicao.data_fim} onChange={(e) => setFormEdicao({ ...formEdicao, data_fim: e.target.value })} /></Field>
-            <Field label="Sonda" className="span-2"><input className="input" value={formEdicao.sonda} onChange={(e) => setFormEdicao({ ...formEdicao, sonda: e.target.value })} /></Field>
+            <Field label="Sonda" hint="Do catálogo de sondas">
+              <input className="input" list="lista-sondas" value={formEdicao.sonda} onChange={(e) => setFormEdicao({ ...formEdicao, sonda: e.target.value })} />
+              <datalist id="lista-sondas">{(sondas.dados ?? []).map((s) => <option key={s.id} value={s.nome} />)}</datalist>
+            </Field>
+            <Field label="Empreiteiro" hint="Do catálogo de empreiteiros">
+              {(empreiteiros.dados ?? []).length > 0 ? (
+                <select className="select" value={formEdicao.empreiteiro} onChange={(e) => setFormEdicao({ ...formEdicao, empreiteiro: e.target.value })}>
+                  <option value="">—</option>
+                  {(empreiteiros.dados ?? []).map((emp) => <option key={emp.id} value={emp.nome}>{emp.nome}</option>)}
+                </select>
+              ) : (
+                <input className="input" value={formEdicao.empreiteiro} onChange={(e) => setFormEdicao({ ...formEdicao, empreiteiro: e.target.value })} />
+              )}
+            </Field>
+            <Field label="Diâmetro" hint="HQ, NQ, PQ… ou mm (RC/percussão)">
+              <input className="input" list="lista-diametros" value={formEdicao.diametro} onChange={(e) => setFormEdicao({ ...formEdicao, diametro: e.target.value })} />
+              <datalist id="lista-diametros">{["BQ", "NQ", "HQ", "PQ"].map((d) => <option key={d} value={d} />)}</datalist>
+            </Field>
+            <Field label="Custo do furo (USD)"><input className="input" type="number" min="0" step="1" value={formEdicao.custo_usd} onChange={(e) => setFormEdicao({ ...formEdicao, custo_usd: e.target.value })} /></Field>
+            {formEdicao.estado === "abandonado" && (
+              <Field label="Motivo de abandono" className="span-2"><input className="input" value={formEdicao.motivo_abandono} onChange={(e) => setFormEdicao({ ...formEdicao, motivo_abandono: e.target.value })} /></Field>
+            )}
             <Field label="Notas" className="span-2"><textarea className="textarea" value={formEdicao.notas} onChange={(e) => setFormEdicao({ ...formEdicao, notas: e.target.value })} /></Field>
           </div>
         </div>

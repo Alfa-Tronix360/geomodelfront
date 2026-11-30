@@ -94,10 +94,23 @@ export interface Projecto {
   geometria: GeoJSON | null;
   sistema_coordenadas?: string | null;
   tipo_commodity?: string | null;
+  metodologia?: string | null;
+  metodologia_secundaria?: string | null;
+  grupo_complexidade?: string | null;
+  fase_codigo?: string | null;
   estado: string;
   data_inicio: string | null;
   data_fim: string | null;
   gestor_id: string | null;
+  // FX-P-02 a FX-P-04
+  titular?: string | null;
+  titulo_numero?: string | null;
+  titulo_validade?: string | null;
+  titulo_entidade?: string | null;
+  titulo_alerta?: string | null;
+  geologo_id?: string | null;
+  orcamento_usd?: number | null;
+  metros_planeados?: number | null;
   criado_em: string;
   actualizado_em: string;
   eliminado_em: string | null;
@@ -160,6 +173,11 @@ export interface Furo {
   sistema_coordenadas?: string | null;
   metodo_levantamento?: string | null;
   target_id?: string | null;
+  // FX-S-01, FX-S-02, F6-02
+  diametro?: string | null;
+  empreiteiro?: string | null;
+  motivo_abandono?: string | null;
+  custo_usd?: number | null;
   avisos?: string[];
 }
 
@@ -170,6 +188,9 @@ export interface FuroDetalhe extends Furo {
   num_surveys: number;
   num_intervalos: number;
   num_amostras: number;
+  // FX-I-04
+  espessura_cobertura?: number | null;
+  topo_kimberlito?: number | null;
 }
 
 export interface Survey {
@@ -194,6 +215,17 @@ export interface Intervalo {
   descricao: string | null;
   recuperacao_pct: number | null;
   rqd_pct: number | null;
+  // FX-I-01 a FX-I-03
+  zona_mineralizada?: boolean | null;
+  dominio?: string | null;
+  cor?: string | null;
+  granulometria?: string | null;
+  grau_alteracao?: string | null;
+  xenolitos_pct?: number | null;
+  xenolitos_tipo?: string | null;
+  indicadores_visiveis?: boolean | null;
+  indicadores_quais?: string | null;
+  contacto?: string | null;
   criado_em: string;
   actualizado_em: string;
 }
@@ -229,6 +261,37 @@ export interface CenaProjecto {
   furos: FuroCena[];
   sem_coordenadas: string[];
   parametros: { parametro: string; unidade: string; minimo: number; maximo: number }[];
+  // F6-14: sólidos e superfícies do modelo (com ?model_id=)
+  solidos?: SolidoCena[];
+  modelo_versao?: number | null;
+}
+
+export interface SolidoCena {
+  id: string;
+  nome: string;
+  tipo: string;
+  cor: string | null;
+  dominio: string | null;
+  volume_m3: number | null;
+  vertices: number[];
+  faces: number[];
+}
+
+/** F6-14: sólido/superfície carregado numa versão do modelo (sem os vértices). */
+export interface Malha {
+  id: string;
+  model_id: string;
+  version_id: string;
+  domain_id: string | null;
+  nome: string;
+  tipo: string;
+  ficheiro: string | null;
+  formato: string | null;
+  volume_m3: number | null;
+  cor: string | null;
+  num_vertices: number;
+  num_triangulos: number;
+  criado_em: string;
 }
 
 export interface Amostra {
@@ -332,6 +395,12 @@ export interface Dominio {
   descricao: string | null;
   cor: string | null;
   lithology_id: string | null;
+  // F6-16
+  volume_m3?: number | null;
+  volume_solido_m3?: number | null;
+  validado_por?: string | null;
+  validado_por_nome?: string | null;
+  validado_em?: string | null;
   criado_em: string;
   actualizado_em: string;
 }
@@ -347,6 +416,7 @@ export interface Versao {
   ficheiro_chave: string | null;
   ficheiro_url: string | null;
   formato: string | null;
+  software_origem?: string | null; // F6-15
   metadados: Record<string, unknown> | null;
   criado_por: string | null;
   validado_por: string | null;
@@ -380,6 +450,123 @@ export interface Estimativa {
   validado_em: string | null;
   criado_em: string;
   actualizado_em: string;
+  // Fase 5
+  dominio?: string | null;
+  target_id?: string | null;
+  data_referencia?: string | null;
+  metodologia?: string | null;
+  edicao_codigo?: string | null;
+  categoria?: string | null;
+  metodologia_secundaria?: string | null;
+  categoria_secundaria?: string | null;
+  classificacao_por?: string | null;
+  classificacao_em?: string | null;
+  classificacao_justificacao?: string | null;
+  pessoa_competente?: PessoaCompetente | null;
+  corte_inferior_mm?: number | null;
+  valor_usd_ct?: number | null;
+  quilates?: number | null;
+  valor_usd_t?: number | null;
+  valor_usd_total?: number | null;
+  criterios?: Record<string, { nivel: string | null; comentario: string | null }> | null;
+}
+
+// ---------------------------------------------------------------- Fase 5
+export interface PessoaCompetente { nome: string | null; organismo: string | null; numero_membro: string | null }
+
+export interface AlertaClassificacao { codigo: string; nivel: "erro" | "aviso"; mensagem: string }
+
+export interface SugestaoCategoria { categoria: string; nota: string; descricao: string | null }
+
+export interface ApoioCategorias {
+  metodologias: string[];
+  categorias: Record<string, string[]>;
+  exigem_qaqc: string[];
+  criterios: Record<string, string>;
+  sugestoes: SugestaoCategoria[];
+  nota: string;
+}
+
+export interface ClassificacaoEstimativa {
+  alertas: AlertaClassificacao[];
+  qaqc: { lotes: { lote: string; estado: string }[]; amostras_analisadas: number; aprovado: boolean; nao_aprovados: string[] };
+  malha_real: { furos: number; espacamento_m: number | null };
+  malhas: { metodologia: string; categoria: string; exigida: { espacamento: string | null; espacamento_m: number | null; grupo_complexidade: string | null; nao_admitida?: boolean } | null }[];
+  grupo_complexidade: string | null;
+  condicionantes: { codigo: string; nome: string; unidade: string | null; valor: number | null }[];
+  atribuida_por: string | null;
+  sugestoes: SugestaoCategoria[];
+  projecto: { metodologia: string | null; metodologia_secundaria: string | null; pessoa_competente: PessoaCompetente | null; edicao_codigo: string | null };
+}
+
+export interface CurvaTonelagemTeor {
+  fonte: string;
+  amostras: number;
+  aviso: string;
+  unidade_teor: string;
+  unidade_metal: string | null;
+  linhas: { teor_corte: number; proporcao_pct: number; amostras: number; tonelagem: number | null; teor_medio: number | null; metal: number | null }[];
+}
+
+export interface CriterioTable1 {
+  codigo: string;
+  criterio: string;
+  dados: string;
+  estado_sugerido: string | null;
+  estado: string | null;
+  comentario: string | null;
+  confirmado: boolean;
+  avaliado_por: string | null;
+  avaliado_em: string | null;
+}
+
+export interface Table1 {
+  norma: "JORC" | "SAMREC";
+  estimativa: string;
+  projecto: string;
+  seccoes: { titulo: string; fonte: string; criterios: CriterioTable1[] }[];
+  lacunas: { seccao: string; codigo: string; criterio: string; estado: string | null; detalhe: string }[];
+  resumo: Record<string, number>;
+  por_confirmar: number;
+}
+
+export interface SugestaoDiamantes {
+  densidade: number | null;
+  amostras_densidade: number;
+  cortes: { corte_inferior_mm: number; amostras: number; massa_t: number; teor_medio_ct_100t: number }[];
+  corte_inferior_mm: number | null;
+  teor_medio_ct_100t: number | null;
+  avisos: string[];
+}
+
+export interface Entregavel {
+  codigo: string;
+  nome: string;
+  fase: string;
+  obrigatorio: boolean;
+  estado: "pendente" | "fechado" | "justificado";
+  justificacao: string | null;
+  por: string | null;
+  em: string | null;
+}
+
+export interface FaseCatalogo { codigo: string; nome: string; metodologia?: string; equivalencia?: string; resultado_tipico?: string }
+
+export interface MetodologiaProjecto {
+  metodologia: string | null;
+  metodologia_secundaria: string | null;
+  grupo_complexidade: string | null;
+  edicao_codigo: string | null;
+  pessoa_competente: PessoaCompetente | null;
+  fase_codigo: string | null;
+  fase: FaseCatalogo | null;
+  fases: FaseCatalogo[];
+  entregaveis: Entregavel[];
+  em_falta: string[];
+  pode_avancar: boolean;
+  condicionantes: { codigo: string; nome: string; unidade: string | null; valor: number | null }[];
+  opcoes: { metodologias: string[]; grupos: string[]; edicoes: { codigo: string; nome: string; norma?: string; em_vigor?: boolean }[] };
+  alertas: string[];
 }
 
 export interface Auditoria {
@@ -427,8 +614,39 @@ export interface Dashboard {
   metal_por_commodity: MetalCommodity[];
   por_estado_alvo: Record<string, number>;
   funil_alvos: { anomalias: number; testadas: number; kimberlitos: number; mineralizados: number; descartados: number };
+  recursos_por_categoria?: { metodologia: string; categoria: string; estimativas: number; tonelagem: number; quilates: number; valor_usd: number }[];
   por_estado_sondagem: Record<string, number>;
   por_mineral: { mineral: string; projectos: number; area_km2: number }[];
+  // FX-D-02 / FX-D-03
+  metros_mes?: number;
+  metros_planeados_mes?: number;
+  furos_em_curso?: number;
+  amostras_pendentes_lab?: number;
+  turnaround_medio_dias?: number | null;
+  turnaround_max_dias?: number | null;
+  lotes_qaqc_decididos?: number;
+  taxa_falhas_qaqc_pct?: number | null;
+  metros_por_mes?: { mes: string; metros: number }[];
+  metros_por_sonda?: { sonda: string; metros: number }[];
+  // FX-D-05 a FX-D-07
+  diamantes?: {
+    amostras_volumetricas: number;
+    volume_escavado_m3: number;
+    massa_tratada_t: number;
+    pendentes_lavaria: number;
+    por_alvo: { alvo: string; corte_inferior_mm: number | null; amostras: number; pedras: number; ct: number;
+      massa_tratada_t: number; teor_ct_100t: number | null }[];
+    distribuicao_peneira: { classe: string; pedras: number; ct: number }[];
+  };
+  // FX-P-04 (indicadores do projecto)
+  plano_execucao?: {
+    metros_planeados: number | null;
+    metros_executados: number;
+    metros_pct: number | null;
+    orcamento_usd: number | null;
+    custo_executado_usd: number;
+    orcamento_pct: number | null;
+  } | null;
 }
 
 export interface EntidadeImportacao {
@@ -450,6 +668,21 @@ export interface ResultadoImportacao {
   ignorados: number;
   previa: Record<string, unknown>[];
   erros: ErroImportacao[];
+  registo_id?: string | null;
+}
+
+/** F6-12: importação feita (ou recusada por erros). */
+export interface RegistoImportacao {
+  id: string;
+  entidade: string;
+  ficheiro: string;
+  estado: "importado" | "com_erros" | "falhou";
+  linhas: number;
+  criados: number;
+  num_erros: number;
+  user_id: string | null;
+  utilizador_nome: string | null;
+  criado_em: string;
 }
 
 export type Tom = "ok" | "warn" | "danger" | "info" | "neutral" | "copper" | "teal";

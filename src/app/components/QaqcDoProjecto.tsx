@@ -51,7 +51,7 @@ export function QaqcDoProjecto({ projectId }: { projectId: string }) {
       ),
     },
     {
-      chave: "acoes", cabecalho: "", alinhar: "right", render: (l) => pode("assays", "validate") && l.controlos > 0 && (
+      chave: "acoes", cabecalho: "", alinhar: "right", render: (l) => pode("assays", "validate") && l.amostras > 0 && (
         <div className="table__actions">
           <button className="btn btn--ghost btn--sm" title="Aprovar lote" onClick={(e) => { e.stopPropagation(); setErro(""); setDecisao({ lote: l.lote, estado: "aprovado" }); }}><ShieldCheck size={14} /></button>
           <button className="btn btn--ghost btn--sm" title="Rejeitar lote" onClick={(e) => { e.stopPropagation(); setErro(""); setDecisao({ lote: l.lote, estado: "rejeitado" }); }}><ShieldX size={14} /></button>
@@ -105,7 +105,7 @@ export function QaqcDoProjecto({ projectId }: { projectId: string }) {
         rodape={<><button className="btn btn--secondary" onClick={() => setDecisao(null)}>Cancelar</button><button className="btn btn--primary" onClick={() => void decidir()}>Confirmar</button></>}>
         <div className="stack">
           {erro && <div className="alert alert--danger">{erro}</div>}
-          <Field label="Comentário / justificação" hint="Obrigatório para aprovar um lote com falhas">
+          <Field label="Comentário / justificação" hint="Obrigatório para aprovar um lote com falhas ou sem padrões, brancos e duplicados (descreva o controlo feito)">
             <textarea className="textarea" value={comentario} onChange={(e) => setComentario(e.target.value)} />
           </Field>
         </div>

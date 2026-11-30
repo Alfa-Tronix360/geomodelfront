@@ -6,7 +6,7 @@ import {
 import { api, mensagemErro, qs } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
-import type { Pagina, Projecto } from "@/app/services/types";
+import type { Membro, Pagina, Projecto } from "@/app/services/types";
 import {
   corMineral, formatarArea, formatarData, formatarNumero, rotuloEstado,
 } from "@/app/services/format";
@@ -32,11 +32,21 @@ interface FormProjecto {
   estado: string;
   data_inicio: string;
   data_fim: string;
+  titular: string;
+  titulo_numero: string;
+  titulo_validade: string;
+  titulo_entidade: string;
+  gestor_id: string;
+  geologo_id: string;
+  orcamento_usd: string;
+  metros_planeados: string;
 }
 
 const FORM_VAZIO: FormProjecto = {
   codigo: "", nome: "", descricao: "", mineral: "", concessao: "", pais: "Angola",
   provincia: "", municipio: "", area_km2: "", estado: "planeado", data_inicio: "", data_fim: "",
+  titular: "", titulo_numero: "", titulo_validade: "", titulo_entidade: "ANRM", gestor_id: "", geologo_id: "",
+  orcamento_usd: "", metros_planeados: "",
 };
 
 const ESTADOS = [
@@ -56,6 +66,8 @@ export default function ProjectsPage() {
   const [estado, setEstado] = useState("");
   const [mineral, setMineral] = useState("");
   const minerais = useCatalogo("mineral"); // F2-15: mesma lista no filtro e no formulário
+  // FX-P-03: gestor e geólogo responsável são utilizadores da empresa
+  const membros = useFetch<Membro[]>(() => api.get<Membro[]>("/users?activo=true").catch(() => [] as Membro[]), []);
   const [pagina, setPagina] = useState(0);
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState<Projecto | null>(null);
@@ -117,6 +129,14 @@ export default function ProjectsPage() {
       estado: projeto.estado,
       data_inicio: projeto.data_inicio ?? "",
       data_fim: projeto.data_fim ?? "",
+      titular: projeto.titular ?? "",
+      titulo_numero: projeto.titulo_numero ?? "",
+      titulo_validade: projeto.titulo_validade ?? "",
+      titulo_entidade: projeto.titulo_entidade ?? "",
+      gestor_id: projeto.gestor_id ?? "",
+      geologo_id: projeto.geologo_id ?? "",
+      orcamento_usd: projeto.orcamento_usd == null ? "" : String(projeto.orcamento_usd),
+      metros_planeados: projeto.metros_planeados == null ? "" : String(projeto.metros_planeados),
     });
     setErroForm("");
     setModalAberto(true);
@@ -140,6 +160,14 @@ export default function ProjectsPage() {
       estado: form.estado,
       data_inicio: form.data_inicio || null,
       data_fim: form.data_fim || null,
+      titular: form.titular.trim() || null,
+      titulo_numero: form.titulo_numero.trim() || null,
+      titulo_validade: form.titulo_validade || null,
+      titulo_entidade: form.titulo_entidade.trim() || null,
+      gestor_id: form.gestor_id || null,
+      geologo_id: form.geologo_id || null,
+      orcamento_usd: form.orcamento_usd === "" ? null : Number(form.orcamento_usd),
+      metros_planeados: form.metros_planeados === "" ? null : Number(form.metros_planeados),
     };
   }
 
@@ -405,6 +433,36 @@ export default function ProjectsPage() {
             </Field>
             <Field label="Data de fim">
               <input className="input" type="date" value={form.data_fim} onChange={(e) => actualizar("data_fim", e.target.value)} />
+            </Field>
+            <Field label="Gestor do projecto">
+              <select className="select" value={form.gestor_id} onChange={(e) => actualizar("gestor_id", e.target.value)}>
+                <option value="">Não atribuído</option>
+                {(membros.dados ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.nome} · {m.role_nome}</option>)}
+              </select>
+            </Field>
+            <Field label="Geólogo responsável">
+              <select className="select" value={form.geologo_id} onChange={(e) => actualizar("geologo_id", e.target.value)}>
+                <option value="">Não atribuído</option>
+                {(membros.dados ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.nome} · {m.role_nome}</option>)}
+              </select>
+            </Field>
+            <Field label="Titular do título">
+              <input className="input" value={form.titular} onChange={(e) => actualizar("titular", e.target.value)} placeholder="Ex.: Endiama" />
+            </Field>
+            <Field label="Número do título">
+              <input className="input" value={form.titulo_numero} onChange={(e) => actualizar("titulo_numero", e.target.value)} />
+            </Field>
+            <Field label="Validade do título" hint="Alerta 90 dias antes de expirar">
+              <input className="input" type="date" value={form.titulo_validade} onChange={(e) => actualizar("titulo_validade", e.target.value)} />
+            </Field>
+            <Field label="Entidade emissora">
+              <input className="input" value={form.titulo_entidade} onChange={(e) => actualizar("titulo_entidade", e.target.value)} placeholder="ANRM" />
+            </Field>
+            <Field label="Orçamento (USD)">
+              <input className="input" type="number" min="0" step="1" value={form.orcamento_usd} onChange={(e) => actualizar("orcamento_usd", e.target.value)} />
+            </Field>
+            <Field label="Metros planeados">
+              <input className="input" type="number" min="0" step="1" value={form.metros_planeados} onChange={(e) => actualizar("metros_planeados", e.target.value)} />
             </Field>
             <Field label="Descrição" className="span-2">
               <textarea className="textarea" value={form.descricao} onChange={(e) => actualizar("descricao", e.target.value)} placeholder="Objectivo, contexto geológico e notas relevantes." />

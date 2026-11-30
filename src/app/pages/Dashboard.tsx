@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Activity, ArrowUpRight, Boxes, CalendarDays, Compass, FileSpreadsheet, FlaskConical,
-  FolderKanban, Gem, Mountain, RefreshCw, Upload, Users,
+  Activity, ArrowUpRight, Boxes, CalendarDays, Compass, Drill, FileSpreadsheet, FlaskConical,
+  FolderKanban, Gem, Mountain, RefreshCw, ShieldAlert, Timer, Upload, Users,
 } from "lucide-react";
 import { api } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
@@ -63,21 +63,7 @@ export default function DashboardPage() {
 
       {erro && <ErrorBox mensagem={erro} aoTentar={recarregar} />}
 
-      <section className="hero">
-        <div className="hero__content">
-          <span className="hero__badge"><i /> Operação em tempo real</span>
-          <h2>Dados geológicos que sustentam decisões de investimento.</h2>
-          <p>
-            Acompanhe a execução das sondagens, a validação laboratorial e a estimativa de recursos
-            da sua empresa num único painel auditável.
-          </p>
-          <div className="hero__actions">
-            <Link className="btn btn--accent" to="/sondagens"><Mountain size={15} /> Ver sondagens</Link>
-            <Link className="btn btn--secondary" to="/recursos"><Gem size={15} /> Estimativas de recursos</Link>
-          </div>
-        </div>
-      </section>
-
+      {/* FX-D-01: sem bloco de marketing — a área nobre fica para os indicadores operacionais */}
       {carregando && !dados ? (
         <Loading texto="A calcular indicadores…" />
       ) : (
@@ -111,6 +97,135 @@ export default function DashboardPage() {
               rodape={<>{formatarNumero(dados?.estimativas)} estimativa(s) · {formatarToneladas(dados?.tonelagem_validada)} validadas · {formatarMetalPorCommodity(dados?.metal_por_commodity)}</>}
             />
           </div>
+
+          {/* FX-D-02: KPI operacionais */}
+          <div className="grid grid--kpis">
+            <Kpi
+              rotulo="Metros perfurados no mês"
+              valor={formatarMetros(dados?.metros_mes)}
+              icone={<Mountain size={18} />}
+              rodape={<>plano: {formatarMetros(dados?.metros_planeados_mes)}
+                {dados?.metros_planeados_mes ? ` · ${percentagem(dados?.metros_mes ?? 0, dados.metros_planeados_mes)}%` : ""}</>}
+            />
+            <Kpi
+              rotulo="Furos em curso"
+              valor={formatarNumero(dados?.furos_em_curso)}
+              icone={<Drill size={18} />}
+              variante="accent"
+              rodape={<>{formatarNumero(dados?.sondagens_concluidas)} concluídos no total</>}
+            />
+            <Kpi
+              rotulo="Amostras pendentes no laboratório"
+              valor={formatarNumero(dados?.amostras_pendentes_lab)}
+              icone={<Timer size={18} />}
+              variante="info"
+              rodape={dados?.turnaround_medio_dias != null
+                ? <>há {formatarNumero(dados.turnaround_medio_dias, 1)} dias em média · máx. {dados.turnaround_max_dias} dias</>
+                : <>sem amostras à espera</>}
+            />
+            <Kpi
+              rotulo="Taxa de falhas QA/QC"
+              valor={dados?.taxa_falhas_qaqc_pct != null ? `${formatarNumero(dados.taxa_falhas_qaqc_pct, 1)}%` : "—"}
+              icone={<ShieldAlert size={18} />}
+              variante="success"
+              rodape={<>{formatarNumero(dados?.lotes_qaqc_decididos)} lote(s) decididos</>}
+            />
+          </div>
+
+          {/* FX-D-03: metros por mês e por sonda; FX-D-08 / FX-D-02: recursos por classe */}
+          <div className="grid grid--2">
+            <Card>
+              <CardHead titulo="Metros perfurados por mês" hint="Últimos 12 meses (furos concluídos no mês)" />
+              <CardBody>
+                <BarList
+                  itens={(dados?.metros_por_mes ?? []).map((m) => ({ rotulo: rotuloMes(m.mes), valor: m.metros }))}
+                  formatarValor={(v) => formatarMetros(v)}
+                  vazio="Sem furos concluídos nos últimos 12 meses."
+                />
+              </CardBody>
+            </Card>
+            <div className="stack">
+              <Card>
+                <CardHead titulo="Metros por sonda" hint="Furos concluídos nos últimos 12 meses" />
+                <CardBody>
+                  <BarList
+                    itens={(dados?.metros_por_sonda ?? []).map((s) => ({ rotulo: s.sonda, valor: s.metros }))}
+                    formatarValor={(v) => formatarMetros(v)}
+                    vazio="Sem metros por sonda."
+                  />
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHead titulo="Recursos por classe" hint="Tonelagem, quilates e valor (estimativas não rejeitadas)" />
+                <CardBody>
+                  {(dados?.recursos_por_categoria ?? []).length === 0 ? (
+                    <p className="muted" style={{ margin: 0 }}>Sem estimativas classificadas.</p>
+                  ) : (
+                    <table className="table">
+                      <thead><tr><th>Classe</th><th>Tonelagem</th><th>Quilates</th><th>Valor (USD)</th></tr></thead>
+                      <tbody>
+                        {dados!.recursos_por_categoria!.map((c) => (
+                          <tr key={`${c.metodologia}-${c.categoria}`}>
+                            <td>{c.metodologia !== "—" ? `${c.metodologia} · ` : ""}{c.categoria}</td>
+                            <td className="mono">{formatarToneladas(c.tonelagem)}</td>
+                            <td className="mono">{c.quilates ? `${formatarNumero(c.quilates)} ct` : "—"}</td>
+                            <td className="mono">{c.valor_usd ? formatarNumero(c.valor_usd, 0) : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </CardBody>
+              </Card>
+            </div>
+          </div>
+
+          {/* FX-D-05 a FX-D-07: projectos de diamantes */}
+          {(dados?.diamantes?.amostras_volumetricas ?? 0) > 0 && (
+            <div className="grid grid--2">
+              <Card>
+                <CardHead titulo="Amostras volumétricas" hint="m³ escavados, t tratadas e pendentes na lavaria" />
+                <CardBody>
+                  <div className="grid grid--3" style={{ gap: 12 }}>
+                    <InfoMini rotulo="Volume escavado" valor={`${formatarNumero(dados!.diamantes!.volume_escavado_m3)} m³`} />
+                    <InfoMini rotulo="Massa tratada" valor={`${formatarNumero(dados!.diamantes!.massa_tratada_t)} t`} />
+                    <InfoMini rotulo="Pendentes na lavaria" valor={formatarNumero(dados!.diamantes!.pendentes_lavaria)} />
+                  </div>
+                  <SectionTitleMini>Quilates e teor médio por alvo</SectionTitleMini>
+                  {dados!.diamantes!.por_alvo.length === 0 ? (
+                    <p className="muted" style={{ margin: 0 }}>Sem resultados de diamantes.</p>
+                  ) : (
+                    <table className="table">
+                      <thead><tr><th>Alvo</th><th>Corte inf.</th><th>Pedras</th><th>ct</th><th>ct/100 t</th></tr></thead>
+                      <tbody>
+                        {dados!.diamantes!.por_alvo.map((a) => (
+                          <tr key={`${a.alvo}-${a.corte_inferior_mm}`}>
+                            <td>{a.alvo}</td>
+                            <td className="mono">{a.corte_inferior_mm != null ? `${a.corte_inferior_mm} mm` : "—"}</td>
+                            <td className="mono">{formatarNumero(a.pedras)}</td>
+                            <td className="mono">{formatarNumero(a.ct)}</td>
+                            <td className="mono">{a.teor_ct_100t != null ? formatarNumero(a.teor_ct_100t) : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHead titulo="Distribuição por peneira (DTC)" hint="Quilates recuperados por classe" />
+                <CardBody>
+                  <BarList
+                    itens={dados!.diamantes!.distribuicao_peneira.map((c) => ({
+                      rotulo: c.classe, valor: c.ct, detalhe: `${c.pedras} pedra(s)`,
+                    }))}
+                    formatarValor={(v) => `${formatarNumero(v)} ct`}
+                    vazio="Sem distribuição por peneira registada."
+                  />
+                </CardBody>
+              </Card>
+            </div>
+          )}
 
           <div className="grid grid--main">
             <Card flush>
@@ -260,6 +375,26 @@ export default function DashboardPage() {
       )}
     </div>
   );
+}
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function rotuloMes(chave: string): string {
+  const [ano, mes] = chave.split("-");
+  return `${MESES_CURTOS[Number(mes) - 1] ?? mes} ${ano.slice(2)}`;
+}
+
+function InfoMini({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <div>
+      <span className="muted" style={{ fontSize: 11.5, display: "block" }}>{rotulo}</span>
+      <strong className="mono" style={{ fontSize: 17 }}>{valor}</strong>
+    </div>
+  );
+}
+
+function SectionTitleMini({ children }: { children: string }) {
+  return <p style={{ margin: "16px 0 8px", fontSize: 12.5, fontWeight: 600 }}>{children}</p>;
 }
 
 function Pipeline({ rotulo, valor, total, cor }: { rotulo: string; valor: number; total: number; cor: string }) {

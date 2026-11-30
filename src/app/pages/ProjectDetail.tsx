@@ -9,12 +9,13 @@ import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
 import type {
   Alvo, Amostra, AreaProjecto, Dashboard, Estimativa, Furo, GeometriaImportada, GeoJSON, Litologia, Modelo,
-  OpcoesAlvo, Pagina, Projecto,
+  Membro, OpcoesAlvo, Pagina, Projecto,
 } from "@/app/services/types";
 import { ImportarGeometria } from "@/app/components/ImportarGeometria";
 import { AlvosDoProjecto } from "@/app/components/AlvosDoProjecto";
 import { DiamantesDoProjecto } from "@/app/components/DiamantesDoProjecto";
 import { QaqcDoProjecto } from "@/app/components/QaqcDoProjecto";
+import { MetodologiaDoProjecto } from "@/app/components/MetodologiaDoProjecto";
 import {
   corMineral, formatarArea, formatarData, formatarMetal, formatarMetalPorCommodity, formatarMetros,
   formatarNumero, formatarToneladas, percentagem, rotuloEstado,
@@ -78,6 +79,10 @@ export default function ProjectDetailPage() {
   const opcoesAlvo = useFetch<OpcoesAlvo>(() => api.get("/targets/opcoes"), []);
   // F1-04: KPI do projecto vêm da mesma consulta do Dashboard e de Recursos
   const ind = useFetch<Dashboard>(() => api.get(`/projects/${id}/indicadores`), [id], { manterDados: true });
+  // FX-P-03: nomes do gestor e do geólogo responsável
+  const membros = useFetch<Membro[]>(() => api.get<Membro[]>("/users").catch(() => [] as Membro[]), []);
+  const nomeMembro = (uid: string | null | undefined) =>
+    uid ? (membros.dados ?? []).find((m) => m.user_id === uid)?.nome ?? "Utilizador da empresa" : "Não atribuído";
 
   const p = projecto.dados;
   const i = ind.dados;
@@ -247,13 +252,14 @@ export default function ProjectDetailPage() {
       cabecalho: "Estimativa",
       render: (r) => (
         <div>
-          <div className="table__primary">{r.nome}</div>
+          <Link to={`/recursos/${r.id}`} className="table__primary" style={{ color: "var(--primary)" }}>{r.nome}</Link>
           <div className="table__secondary">{r.commodity} · {rotuloEstado(r.metodo)}</div>
         </div>
       ),
     },
     { chave: "ton", cabecalho: "Tonelagem", alinhar: "right", render: (r) => formatarToneladas(r.tonelagem) },
     { chave: "metal", cabecalho: "Metal contido", alinhar: "right", render: (r) => formatarMetal(r.metal_contido, r.unidade_metal, r.commodity) },
+    { chave: "classe", cabecalho: "Classificação", render: (r) => r.categoria ? <span>{r.categoria} <span className="muted">({r.metodologia})</span></span> : <span className="muted">—</span> },
     { chave: "estado", cabecalho: "Estado", render: (r) => <EstadoBadge estado={r.estado} /> },
     {
       chave: "acoes",
@@ -346,6 +352,7 @@ export default function ProjectDetailPage() {
           // F4-00: a camada de diamantes só aparece em projectos de diamantes
           ...(p.tipo_commodity === "diamante" ? [{ id: "diamantes", rotulo: "Diamantes" }] : []),
           { id: "qaqc", rotulo: "QA/QC" },
+          { id: "metodologia", rotulo: "Metodologia" },
           { id: "sondagens", rotulo: "Sondagens", contagem: furos.dados?.total },
           { id: "vista3d", rotulo: "Vista 3D" },
           { id: "amostras", rotulo: "Amostras", contagem: amostras.dados?.total },
@@ -374,7 +381,27 @@ export default function ProjectDetailPage() {
                   <DetailRow rotulo="Sistema de coordenadas">{p.sistema_coordenadas ?? "—"}</DetailRow>
                   <DetailRow rotulo="Período">{formatarData(p.data_inicio)} — {formatarData(p.data_fim)}</DetailRow>
                   <DetailRow rotulo="Estado"><EstadoBadge estado={p.estado} /></DetailRow>
-                  <DetailRow rotulo="Gestor">{p.gestor_id ? <span className="mono">{p.gestor_id.slice(0, 8)}…</span> : "Não atribuído"}</DetailRow>
+                  <DetailRow rotulo="Gestor">{nomeMembro(p.gestor_id)}</DetailRow>
+                  <DetailRow rotulo="Geólogo responsável">{nomeMembro(p.geologo_id)}</DetailRow>
+                  <DetailRow rotulo="Título mineiro">
+                    {[p.titulo_numero, p.titular, p.titulo_entidade].filter(Boolean).join(" · ") || "—"}
+                  </DetailRow>
+                  <DetailRow rotulo="Validade do título">
+                    {formatarData(p.titulo_validade ?? null)}
+                    {p.titulo_alerta && <span style={{ color: "var(--danger)", fontWeight: 600 }}> · {p.titulo_alerta}</span>}
+                  </DetailRow>
+                  {i?.plano_execucao && (
+                    <>
+                      <DetailRow rotulo="Metros planeados vs executados">
+                        {formatarMetros(i.plano_execucao.metros_executados)} de {formatarMetros(i.plano_execucao.metros_planeados)}
+                        {i.plano_execucao.metros_pct != null ? ` (${formatarNumero(i.plano_execucao.metros_pct, 1)}%)` : ""}
+                      </DetailRow>
+                      <DetailRow rotulo="Orçamento vs custo">
+                        {formatarNumero(i.plano_execucao.custo_executado_usd, 0)} de {i.plano_execucao.orcamento_usd != null ? formatarNumero(i.plano_execucao.orcamento_usd, 0) : "—"} USD
+                        {i.plano_execucao.orcamento_pct != null ? ` (${formatarNumero(i.plano_execucao.orcamento_pct, 1)}%)` : ""}
+                      </DetailRow>
+                    </>
+                  )}
                   <DetailRow rotulo="Criado em">{formatarData(p.criado_em)}</DetailRow>
                   <DetailRow rotulo="Actualizado em">{formatarData(p.actualizado_em)}</DetailRow>
                 </dl>
@@ -501,6 +528,7 @@ export default function ProjectDetailPage() {
 
       {aba === "diamantes" && <DiamantesDoProjecto projectId={p.id} />}
       {aba === "qaqc" && <QaqcDoProjecto projectId={p.id} />}
+      {aba === "metodologia" && <MetodologiaDoProjecto projectId={p.id} />}
 
       {aba === "sondagens" && (
         <Card flush>

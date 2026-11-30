@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Activity, BookMarked, Building2, ChevronDown, Cuboid, FlaskConical,
+  Activity, BookMarked, Building2, ChevronDown, Cuboid, FileBarChart, FlaskConical,
   FolderKanban, Gem, LayoutDashboard, LogOut, Menu, Moon, Mountain,
   ScrollText, Search, Settings, ShieldCheck, Sun, Upload, Users, X,
   type LucideIcon,
@@ -54,6 +54,8 @@ const MENU: GrupoMenu[] = [
     titulo: "Dados",
     itens: [
       { titulo: "Importação", caminho: "/importacao", modulo: "imports", icone: Upload },
+      // M-13 / F6: menu Relatórios / Exportação
+      { titulo: "Relatórios", caminho: "/relatorios", modulo: "drill_holes", icone: FileBarChart },
       // F2-01 / M-12: menu Catálogos (dados mestre), separado de Definições
       { titulo: "Catálogos", caminho: "/catalogos", modulo: "catalogs", icone: BookMarked },
     ],
