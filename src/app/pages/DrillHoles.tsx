@@ -226,18 +226,44 @@ export default function DrillHolesPage() {
     return valor.trim() === "" ? null : Number(valor);
   }
 
+  /** Dados mínimos de um furo novo (o servidor aplica a mesma regra). */
+  function emFalta(): string[] {
+    const falta: string[] = [];
+    if (!form.project_id) falta.push("projecto");
+    const temXY = form.x.trim() !== "" && form.y.trim() !== "";
+    const temLL = form.latitude.trim() !== "" && form.longitude.trim() !== "";
+    if (!temXY && !temLL) falta.push("coordenadas do colar (X/Y ou latitude/longitude)");
+    if (form.z.trim() === "") falta.push("cota Z");
+    if (form.azimute.trim() === "") falta.push("azimute");
+    if (form.inclinacao.trim() === "") falta.push("inclinação");
+    if (form.profundidade_prevista.trim() === "") falta.push("profundidade prevista");
+    return falta;
+  }
+
   async function gravar() {
+    if (aGravar) return;
     setErroForm("");
+    if (!editando) {
+      const falta = emFalta();
+      if (falta.length) {
+        setErroForm(`Faltam dados obrigatórios do furo: ${falta.join(", ")}.`);
+        return;
+      }
+    }
     setAGravar(true);
     const base = {
-      ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
+      // o código sugerido vai sempre no pedido: um segundo envio igual é recusado (código repetido)
+      ...((form.codigo.trim() || (!editando && codigoSugerido)) ? { codigo: form.codigo.trim() || codigoSugerido } : {}),
       nome: form.nome.trim() || null,
       tipo: form.tipo,
       estado: form.estado,
       latitude: numeroOuNulo(form.latitude),
       longitude: numeroOuNulo(form.longitude),
-      x: numeroOuNulo(form.x),
-      y: numeroOuNulo(form.y),
+      // X/Y calculado no ecrã a partir da latitude/longitude sem sistema escolhido: não se envia,
+      // o servidor calcula-o no fuso UTM certo (com X/Y no pedido exigiria o sistema de coordenadas)
+      ...(xyAuto && utm && !form.sistema_coordenadas
+        ? { x: null, y: null }
+        : { x: numeroOuNulo(form.x), y: numeroOuNulo(form.y) }),
       z: numeroOuNulo(form.z),
       azimute: numeroOuNulo(form.azimute),
       inclinacao: numeroOuNulo(form.inclinacao),
@@ -495,7 +521,7 @@ export default function DrillHolesPage() {
             >
               <input className="input" type="number" step="0.01" value={form.y} onChange={(e) => actualizar("y", e.target.value)} placeholder="Calculado da lat/long" />
             </Field>
-            <Field label="Z — Cota (m)" hint="Altitude do colar (GPS ou topografia)">
+            <Field label="Z — Cota (m)" required={!editando} hint="Altitude do colar (GPS ou topografia)">
               <input className="input" type="number" step="0.01" value={form.z} onChange={(e) => actualizar("z", e.target.value)} placeholder="Ex.: 850" />
             </Field>
             <div className="span-2" style={{ fontSize: 12, display: "grid", gap: 6, alignSelf: "end" }}>
@@ -510,13 +536,13 @@ export default function DrillHolesPage() {
                 </div>
               )}
             </div>
-            <Field label="Azimute (°)">
+            <Field label="Azimute (°)" required={!editando}>
               <input className="input" type="number" min="0" max="360" step="0.1" value={form.azimute} onChange={(e) => actualizar("azimute", e.target.value)} />
             </Field>
-            <Field label="Inclinação (°)">
+            <Field label="Inclinação (°)" required={!editando}>
               <input className="input" type="number" min="-90" max="90" step="0.1" value={form.inclinacao} onChange={(e) => actualizar("inclinacao", e.target.value)} />
             </Field>
-            <Field label="Profundidade prevista (m)">
+            <Field label="Profundidade prevista (m)" required={!editando}>
               <input className="input" type="number" min="0" step="0.1" value={form.profundidade_prevista} onChange={(e) => actualizar("profundidade_prevista", e.target.value)} />
             </Field>
             <Field label="Profundidade final (m)">

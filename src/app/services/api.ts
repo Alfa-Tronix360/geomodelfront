@@ -116,10 +116,39 @@ async function pedido(metodo: string, caminho: string, corpo?: Corpo): Promise<R
   return resposta;
 }
 
-async function json<T>(metodo: string, caminho: string, corpo?: Corpo): Promise<T> {
+async function executar<T>(metodo: string, caminho: string, corpo?: Corpo): Promise<T> {
   const resposta = await pedido(metodo, caminho, corpo);
   if (resposta.status === 204) return null as T;
   return (await resposta.json()) as T;
+}
+
+/**
+ * Pedidos de gravação (POST/PUT/PATCH/DELETE) iguais a um que ainda está em curso não são reenviados:
+ * recebem a mesma resposta. Evita registos duplicados quando se carrega várias vezes em «Registar»
+ * antes de o botão ficar desactivado (o estado do React só muda no render seguinte).
+ */
+const emCurso = new Map<string, Promise<unknown>>();
+
+function chaveCorpo(corpo?: Corpo): string {
+  if (corpo === undefined) return "";
+  if (corpo instanceof FormData) {
+    const partes: string[] = [];
+    corpo.forEach((valor, nome) => {
+      partes.push(valor instanceof File ? `${nome}=${valor.name}:${valor.size}:${valor.lastModified}` : `${nome}=${valor}`);
+    });
+    return partes.join("&");
+  }
+  return JSON.stringify(corpo);
+}
+
+function json<T>(metodo: string, caminho: string, corpo?: Corpo): Promise<T> {
+  if (metodo === "GET") return executar<T>(metodo, caminho, corpo);
+  const chave = `${metodo} ${caminho} ${chaveCorpo(corpo)}`;
+  const existente = emCurso.get(chave);
+  if (existente) return existente as Promise<T>;
+  const promessa = executar<T>(metodo, caminho, corpo).finally(() => emCurso.delete(chave));
+  emCurso.set(chave, promessa);
+  return promessa;
 }
 
 /** Constrói "?a=1&b=2" ignorando valores vazios. */

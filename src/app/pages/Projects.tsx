@@ -148,7 +148,8 @@ export default function ProjectsPage() {
 
   function payload() {
     return {
-      ...(form.codigo.trim() ? { codigo: form.codigo.trim() } : {}),
+      // o código sugerido vai sempre no pedido: um segundo envio igual é recusado (código repetido)
+      ...((form.codigo.trim() || (!editando && codigoSugerido)) ? { codigo: form.codigo.trim() || codigoSugerido } : {}),
       nome: form.nome.trim(),
       descricao: form.descricao.trim() || null,
       mineral: form.mineral.trim() || null,
