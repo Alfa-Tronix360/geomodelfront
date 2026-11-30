@@ -900,3 +900,13 @@ h1, h2, h3, h4, p { margin: 0; }
 .t1-dados { color: var(--ink-2); line-height: 1.45; }
 .t1-sugerido { font-size: 11px; color: var(--ink-3, #777); margin-top: 3px; }
 @media (max-width: 900px) { .t1-linha { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- erros de validação por campo */
+.alert { white-space: pre-line; }
+.field--erro .input, .field--erro .select, .field--erro .textarea {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.field--erro .field__label { color: var(--danger); }
+.field__erro { color: var(--danger); display: flex; gap: 5px; align-items: flex-start; font-weight: 500; animation: erro-campo 0.25s ease-out; }
+@keyframes erro-campo { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }

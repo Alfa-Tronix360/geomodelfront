@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertCircle, ArrowLeft, ArrowRight, Inbox, Loader2, Search, X } from "lucide-react";
 import type { Tom } from "@/app/services/types";
 import { rotuloEstado, tomEstado } from "@/app/services/format";
+import { errosCampo, useErroCampo } from "@/app/services/errosCampo";
 
 /* ------------------------------------------------------------------ marca */
 export function BrandMark({ tamanho = 42 }: { tamanho?: number }) {
@@ -169,14 +170,26 @@ interface FieldProps {
 }
 
 export function Field({ label, required, hint, erro, children, className = "" }: FieldProps) {
+  // erro devolvido pela API para este campo (pelo rótulo): pinta o campo e some ao corrigir
+  const erroServidor = useErroCampo(label);
+  const mensagem = erro || erroServidor;
+  const limpar = () => { if (erroServidor) errosCampo.remover(label); };
   return (
-    <label className={`field${className ? ` ${className}` : ""}`}>
+    <label
+      className={`field${mensagem ? " field--erro" : ""}${className ? ` ${className}` : ""}`}
+      onInput={limpar}
+      onChange={limpar}
+    >
       <span className="field__label">
         {label} {required && <span>*</span>}
       </span>
       {children}
-      {hint && !erro && <span className="field__hint">{hint}</span>}
-      {erro && <span className="field__hint" style={{ color: "var(--danger)" }}>{erro}</span>}
+      {hint && !mensagem && <span className="field__hint">{hint}</span>}
+      {mensagem && (
+        <span className="field__hint field__erro" role="alert">
+          <AlertCircle size={12} style={{ flex: "none", marginTop: 2 }} /> {mensagem}
+        </span>
+      )}
     </label>
   );
 }
@@ -210,6 +223,9 @@ interface ModalProps {
 }
 
 export function Modal({ aberto, aoFechar, titulo, descricao, children, rodape, largo = false }: ModalProps) {
+  // ao abrir ou fechar um formulário, os erros de campo de uma tentativa anterior deixam de valer
+  useEffect(() => { errosCampo.limpar(); }, [aberto]);
+
   useEffect(() => {
     if (!aberto) return;
     const anterior = document.body.style.overflow;

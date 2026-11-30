@@ -1,4 +1,5 @@
 /** Cliente HTTP: token JWT, empresa activa, erros em português e download de ficheiros. */
+import { errosCampo } from "@/app/services/errosCampo";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
 const CHAVE_TOKEN = "geomodel.token";
@@ -63,15 +64,23 @@ async function mensagemDeErro(r: Response): Promise<{ mensagem: string; campos?:
     const detalhe = corpo?.detail;
     if (typeof detalhe === "string") return { mensagem: detalhe };
     if (Array.isArray(detalhe)) {
+      // a API devolve {campo, rotulo, mensagem} com a frase já em português (app/erros.py)
       const campos: Record<string, string> = {};
       const partes: string[] = [];
+      const porRotulo: { rotulo: string; mensagem: string }[] = [];
       for (const erro of detalhe) {
         const campo = erro?.campo ?? (Array.isArray(erro?.loc) ? erro.loc.filter((p: unknown) => p !== "body").join(".") : "");
-        const texto = erro?.mensagem ?? erro?.msg ?? "valor inválido";
+        const texto: string = erro?.mensagem ?? erro?.msg ?? "valor inválido";
+        const rotulo: string | null = erro?.rotulo ?? null;
         if (campo) campos[campo] = texto;
-        partes.push(campo ? `${campo}: ${texto}` : texto);
+        if (rotulo) porRotulo.push({ rotulo, mensagem: texto.startsWith(`${rotulo}: `) ? texto.slice(rotulo.length + 2) : texto });
+        partes.push(texto);
       }
-      return { mensagem: partes.join("; ") || "Dados inválidos", campos };
+      errosCampo.definir(porRotulo); // assinala os campos no formulário aberto
+      const mensagem = partes.length > 1
+        ? `Corrija os campos assinalados:\n${partes.map((p) => `• ${p}`).join("\n")}`
+        : partes[0] ?? "Dados inválidos";
+      return { mensagem, campos };
     }
   } catch {
     /* resposta sem JSON */
@@ -143,6 +152,7 @@ function chaveCorpo(corpo?: Corpo): string {
 
 function json<T>(metodo: string, caminho: string, corpo?: Corpo): Promise<T> {
   if (metodo === "GET") return executar<T>(metodo, caminho, corpo);
+  errosCampo.limpar(); // nova tentativa: os erros antigos deixam de valer
   const chave = `${metodo} ${caminho} ${chaveCorpo(corpo)}`;
   const existente = emCurso.get(chave);
   if (existente) return existente as Promise<T>;
