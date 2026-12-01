@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ui";
 import { EstadoAutomatico } from "@/app/components/campos";
 import { useToast } from "@/app/components/Toast";
+import { errosCampo } from "@/app/services/errosCampo";
 
 interface FormFuro {
   project_id: string;
@@ -229,14 +230,21 @@ export default function DrillHolesPage() {
   /** Dados mínimos de um furo novo (o servidor aplica a mesma regra). */
   function emFalta(): string[] {
     const falta: string[] = [];
-    if (!form.project_id) falta.push("projecto");
+    // campos a assinalar no formulário (pelo rótulo, como os erros do servidor)
+    const assinalar: { rotulo: string; mensagem: string }[] = [];
+    const obrigatorio = (rotulo: string) => assinalar.push({ rotulo, mensagem: "é obrigatório." });
+    if (!form.project_id) { falta.push("projecto"); obrigatorio("Projecto"); }
     const temXY = form.x.trim() !== "" && form.y.trim() !== "";
     const temLL = form.latitude.trim() !== "" && form.longitude.trim() !== "";
-    if (!temXY && !temLL) falta.push("coordenadas do colar (X/Y ou latitude/longitude)");
-    if (form.z.trim() === "") falta.push("cota Z");
-    if (form.azimute.trim() === "") falta.push("azimute");
-    if (form.inclinacao.trim() === "") falta.push("inclinação");
-    if (form.profundidade_prevista.trim() === "") falta.push("profundidade prevista");
+    if (!temXY && !temLL) {
+      falta.push("coordenadas do colar (X/Y ou latitude/longitude)");
+      for (const r of ["Latitude", "Longitude"]) assinalar.push({ rotulo: r, mensagem: "indique a latitude/longitude ou o X/Y." });
+    }
+    if (form.z.trim() === "") { falta.push("cota Z"); obrigatorio("Z — Cota (m)"); }
+    if (form.azimute.trim() === "") { falta.push("azimute"); obrigatorio("Azimute (°)"); }
+    if (form.inclinacao.trim() === "") { falta.push("inclinação"); obrigatorio("Inclinação (°)"); }
+    if (form.profundidade_prevista.trim() === "") { falta.push("profundidade prevista"); obrigatorio("Profundidade prevista (m)"); }
+    errosCampo.definir(assinalar);
     return falta;
   }
 

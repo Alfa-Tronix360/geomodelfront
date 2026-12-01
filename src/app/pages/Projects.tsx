@@ -425,7 +425,7 @@ export default function ProjectsPage() {
             <Field label="Município">
               <input className="input" value={form.municipio} onChange={(e) => actualizar("municipio", e.target.value)} />
             </Field>
-            <Field label="Área (km²)">
+            <Field label="Área (km²)" hint="Área total da concessão">
               <input className="input" type="number" min="0" step="0.01" value={form.area_km2} onChange={(e) => actualizar("area_km2", e.target.value)} />
             </Field>
             <EstadoAutomatico tipo="projecto" valor={form.estado} actual={editando?.estado} aoMudar={(v) => actualizar("estado", v)} />

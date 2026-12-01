@@ -153,7 +153,7 @@ export default function ProjectDetailPage() {
         area_km2: formArea.area_km2 === "" ? null : Number(formArea.area_km2),
         geometria: formArea.geometria,
       });
-      toast.sucesso("Área criada.");
+      toast.sucesso("Sub-área criada.");
       setModalArea(false);
       setFormArea({ nome: "", descricao: "", area_km2: "", geometria: null });
       areas.recarregar();
@@ -189,7 +189,7 @@ export default function ProjectDetailPage() {
     setAApagar(true);
     try {
       await api.delete(`/projects/${id}/areas/${aEliminarArea.id}`);
-      toast.sucesso("Área eliminada.");
+      toast.sucesso("Sub-área eliminada.");
       setAEliminarArea(null);
       areas.recarregar();
     } catch (e) {
@@ -347,7 +347,7 @@ export default function ProjectDetailPage() {
         aoMudar={setAba}
         opcoes={[
           { id: "resumo", rotulo: "Resumo" },
-          { id: "areas", rotulo: "Áreas", contagem: areas.dados?.length },
+          { id: "areas", rotulo: "Sub-áreas", contagem: areas.dados?.length },
           { id: "alvos", rotulo: "Alvos", contagem: alvos.dados?.total },
           // F4-00: a camada de diamantes só aparece em projectos de diamantes
           ...(p.tipo_commodity === "diamante" ? [{ id: "diamantes", rotulo: "Diamantes" }] : []),
@@ -486,14 +486,18 @@ export default function ProjectDetailPage() {
       {aba === "areas" && (
         <Card flush>
           <CardHead
-            titulo="Áreas do projecto"
-            hint="Subdivisões operacionais; importe o polígono de cada área (SHP, KML ou GeoJSON)"
-            acoes={pode("projects", "create") && <button className="btn btn--primary btn--sm" onClick={() => { setErroForm(""); setModalArea(true); }}><Plus size={14} /> Nova área</button>}
+            titulo="Sub-áreas do projecto"
+            hint={`Subdivisões do projecto (blocos de prospecção, sectores, zonas), cada uma com o seu polígono. A área total do projecto (${formatarArea(p.area_km2)}) está no Resumo.`}
+            acoes={pode("projects", "create") && <button className="btn btn--primary btn--sm" onClick={() => { setErroForm(""); setModalArea(true); }}><Plus size={14} /> Nova sub-área</button>}
           />
           {areas.erro ? (
             <CardBody><ErrorBox mensagem={areas.erro} aoTentar={areas.recarregar} /></CardBody>
           ) : (areas.dados?.length ?? 0) === 0 ? (
-            <EmptyState titulo="Sem áreas definidas" descricao="Divida o projecto em áreas para organizar a exploração." icone={<Layers size={24} />} />
+            <EmptyState
+              titulo="Sem sub-áreas"
+              descricao={`A área total do projecto (${formatarArea(p.area_km2)}) já está registada e aparece no Resumo. Aqui pode dividir o projecto em sub-áreas, por exemplo blocos de prospecção ou sectores, e importar o polígono de cada uma (SHP, KML ou GeoJSON). É opcional.`}
+              icone={<Layers size={24} />}
+            />
           ) : (
             <div className="project-grid" style={{ padding: 16 }}>
               {areas.dados?.map((area) => (
@@ -504,7 +508,7 @@ export default function ProjectDetailPage() {
                       <div className="table__secondary">{formatarArea(area.area_km2)}</div>
                     </div>
                     {pode("projects", "delete") && (
-                      <button className="btn btn--ghost btn--sm" onClick={() => setAEliminarArea(area)} aria-label="Eliminar área"><Trash2 size={14} /></button>
+                      <button className="btn btn--ghost btn--sm" onClick={() => setAEliminarArea(area)} aria-label="Eliminar sub-área"><Trash2 size={14} /></button>
                     )}
                   </div>
                   {area.descricao && <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>{area.descricao}</p>}
@@ -647,7 +651,7 @@ export default function ProjectDetailPage() {
             <Field label="Concessão"><input className="input" value={form.concessao} onChange={(e) => setForm({ ...form, concessao: e.target.value })} /></Field>
             <Field label="Província"><input className="input" value={form.provincia} onChange={(e) => setForm({ ...form, provincia: e.target.value })} /></Field>
             <Field label="Município"><input className="input" value={form.municipio} onChange={(e) => setForm({ ...form, municipio: e.target.value })} /></Field>
-            <Field label="Área (km²)"><input className="input" type="number" min="0" step="0.01" value={form.area_km2} onChange={(e) => setForm({ ...form, area_km2: e.target.value })} /></Field>
+            <Field label="Área (km²)" hint="Área total da concessão (as sub-áreas registam-se no separador Sub-áreas)"><input className="input" type="number" min="0" step="0.01" value={form.area_km2} onChange={(e) => setForm({ ...form, area_km2: e.target.value })} /></Field>
             <EstadoAutomatico tipo="projecto" valor={form.estado} actual={p.estado} aoMudar={(v) => setForm({ ...form, estado: v })} />
             <Field label="Data de início"><input className="input" type="date" value={form.data_inicio} onChange={(e) => setForm({ ...form, data_inicio: e.target.value })} /></Field>
             <Field label="Data de fim"><input className="input" type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></Field>
@@ -659,7 +663,7 @@ export default function ProjectDetailPage() {
       <Modal
         aberto={modalArea}
         aoFechar={() => setModalArea(false)}
-        titulo="Nova área do projecto"
+        titulo="Nova sub-área do projecto"
         descricao="Subdivisão operacional do projecto."
         rodape={
           <>
@@ -708,7 +712,7 @@ export default function ProjectDetailPage() {
 
       <ConfirmDialog
         aberto={aEliminarArea !== null}
-        titulo="Eliminar área"
+        titulo="Eliminar sub-área"
         mensagem={`Eliminar a área "${aEliminarArea?.nome}"? Esta acção remove a subdivisão do projecto.`}
         aoConfirmar={eliminarArea}
         aoCancelar={() => setAEliminarArea(null)}
