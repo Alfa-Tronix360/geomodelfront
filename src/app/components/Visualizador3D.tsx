@@ -11,6 +11,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Maximize2, Minimize2, RotateCcw, Rotate3d, Tag } from "lucide-react";
 import type { CenaProjecto, FuroCena, PontoTrajectoria } from "@/app/services/types";
+import { PALETA_LITO, RAMPA, SEM_DADOS, troco, trocos, type Modo } from "./coresSondagens";
 
 export interface Visualizador3DProps {
   cena: CenaProjecto;
@@ -18,66 +19,6 @@ export interface Visualizador3DProps {
   destaque?: string;
   altura?: number;
   aoAbrirFuro?: (id: string) => void;
-}
-
-type Modo = "litologia" | string; // string = parâmetro de teor
-
-const SEM_DADOS = "#5b7177";
-const PALETA_LITO = ["#e0a458", "#7bb662", "#c9ccd1", "#5aa9e6", "#c77dff", "#f2c14e", "#e76f51", "#2ec4b6"];
-// rampa sequencial (baixo → alto teor)
-const RAMPA = ["#2b4c7e", "#1f8a9c", "#3fb27f", "#c7d93b", "#f6b93b", "#e8553b"];
-
-function corRampa(t: number): string {
-  const v = Math.min(1, Math.max(0, t)) * (RAMPA.length - 1);
-  const i = Math.floor(v);
-  const a = new THREE.Color(RAMPA[i]);
-  const b = new THREE.Color(RAMPA[Math.min(i + 1, RAMPA.length - 1)]);
-  return `#${a.lerp(b, v - i).getHexString()}`;
-}
-
-/** Posição ao longo da trajectória para uma profundidade (interpolação linear). */
-function posicaoEm(pontos: PontoTrajectoria[], d: number): PontoTrajectoria {
-  if (d <= pontos[0].profundidade) return pontos[0];
-  for (let i = 1; i < pontos.length; i++) {
-    const a = pontos[i - 1];
-    const b = pontos[i];
-    if (d <= b.profundidade) {
-      const t = (d - a.profundidade) / (b.profundidade - a.profundidade || 1);
-      return { profundidade: d, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
-    }
-  }
-  return pontos[pontos.length - 1];
-}
-
-function troco(pontos: PontoTrajectoria[], de: number, ate: number): PontoTrajectoria[] {
-  return [posicaoEm(pontos, de), ...pontos.filter((p) => p.profundidade > de && p.profundidade < ate), posicaoEm(pontos, ate)];
-}
-
-interface Troco { de: number; ate: number; cor: string; rotulo: string }
-
-/** Divide o furo em troços coloridos, preenchendo as lacunas com cinzento. */
-function trocos(furo: FuroCena, modo: Modo, gama: { minimo: number; maximo: number } | undefined,
-                corLito: (codigo: string | null, cor: string | null) => string): Troco[] {
-  const base: Troco[] = modo === "litologia"
-    ? furo.intervalos.map((i) => ({
-        de: i.de, ate: i.ate, cor: corLito(i.litologia_codigo, i.cor),
-        rotulo: i.litologia_nome ? `${i.litologia_codigo} · ${i.litologia_nome}` : "Sem litologia",
-      }))
-    : furo.amostras.filter((a) => a.teores[modo] !== undefined).map((a) => {
-        const v = a.teores[modo];
-        const t = gama && gama.maximo > gama.minimo ? (v - gama.minimo) / (gama.maximo - gama.minimo) : 0.5;
-        return { de: a.de, ate: a.ate, cor: corRampa(t), rotulo: `${a.codigo} · ${modo} ${v}` };
-      });
-  const ordenados = base.filter((t) => t.ate > t.de).sort((a, b) => a.de - b.de);
-  const resultado: Troco[] = [];
-  let cursor = 0;
-  for (const t of ordenados) {
-    if (t.de > cursor) resultado.push({ de: cursor, ate: t.de, cor: SEM_DADOS, rotulo: "Sem registo" });
-    resultado.push({ ...t, de: Math.max(t.de, cursor) });
-    cursor = Math.max(cursor, t.ate);
-  }
-  if (cursor < furo.profundidade) resultado.push({ de: cursor, ate: furo.profundidade, cor: SEM_DADOS, rotulo: "Sem registo" });
-  return resultado;
 }
 
 export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFuro }: Visualizador3DProps) {
@@ -146,8 +87,8 @@ export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFu
 
     // --- cena, câmara, renderizadores
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0a1d24");
-    scene.fog = new THREE.Fog("#0a1d24", extensao * 3, extensao * 7);
+    scene.background = new THREE.Color("#1a1c14");
+    scene.fog = new THREE.Fog("#1a1c14", extensao * 3, extensao * 7);
     const camera = new THREE.PerspectiveCamera(45, el.clientWidth / el.clientHeight, extensao / 1000, extensao * 20);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -168,12 +109,12 @@ export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFu
     // --- superfície de referência (cota do collar) com grelha
     const centro = caixa.getCenter(new THREE.Vector3());
     const lado = Math.ceil((Math.max(tamanho.x, tamanho.z) + extensao * 0.6) / 10) * 10;
-    const grelha = new THREE.GridHelper(lado, 10, "#2f6b6a", "#1d3f45");
+    const grelha = new THREE.GridHelper(lado, 10, "#5a6a33", "#33391f");
     grelha.position.set(centro.x, 0.01, centro.z);
     scene.add(grelha);
     const chao = new THREE.Mesh(
       new THREE.PlaneGeometry(lado, lado),
-      new THREE.MeshBasicMaterial({ color: "#2dd4bf", transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: "#c3d54a", transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }),
     );
     chao.rotation.x = -Math.PI / 2;
     chao.position.set(centro.x, 0, centro.z);
@@ -181,7 +122,7 @@ export default function Visualizador3D({ cena, destaque, altura = 520, aoAbrirFu
 
     // seta do Norte e escala
     const norte = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(centro.x - lado / 2, 0.05, centro.z + lado / 2),
-      lado * 0.15, "#fbbf24", lado * 0.04, lado * 0.025);
+      lado * 0.15, "#f08a5d", lado * 0.04, lado * 0.025);
     scene.add(norte);
     const n = document.createElement("span");
     n.className = "v3d__north";

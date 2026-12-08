@@ -8,18 +8,20 @@ import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
 import { useFetch } from "@/app/services/useFetch";
 import type {
-  Amostra, FuroDetalhe, Intervalo, Litologia, Pagina, Survey, Trajectoria,
+  Amostra, FuroDetalhe, Intervalo, Litologia, Pagina, Projecto, Survey, Trajectoria,
 } from "@/app/services/types";
 import {
   formatarData, formatarMetros, formatarNumero, rotuloEstado, hojeISO,
 } from "@/app/services/format";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
-  ErrorBox, EstadoBadge, Field, InfoBox, Loading, Modal, PageHeader, Tabs,
+  ErrorBox, EstadoBadge, Field, InfoBox, Loading, Modal, Tabs,
   type Coluna,
 } from "@/app/components/ui";
 import { useToast } from "@/app/components/Toast";
 import { Cena3D } from "@/app/components/Cena3D";
+import { BlocoProjecto } from "@/app/components/BlocoProjecto";
+import { COR_AMOSTRA, LogGrafico } from "@/app/components/LogGrafico";
 import { useCatalogo } from "@/app/services/catalogos";
 
 interface FormSurvey {
@@ -109,6 +111,10 @@ export default function DrillHoleDetailPage() {
   }
 
   const f = furo.dados;
+  const projectoFuro = useFetch<Projecto | null>(
+    () => (f?.project_id ? api.get<Projecto>(`/projects/${f.project_id}`) : Promise.resolve(null)),
+    [f?.project_id],
+  );
   // F1-09: o projecto vem no próprio furo (projecto_codigo/nome) — não há "Projecto —" enquanto carrega
   const nomeProjecto = f?.projecto_codigo ? `${f.projecto_codigo} · ${f.projecto_nome ?? ""}` : null;
   /** Contagem só depois de os dados chegarem; até lá mostra "…" em vez de um 0 enganador. */
@@ -418,32 +424,74 @@ export default function DrillHoleDetailPage() {
 
   return (
     <div className="page">
-      <div className="row" style={{ fontSize: 12.5 }}>
-        <Link to="/sondagens" className="row muted" style={{ gap: 5 }}><ArrowLeft size={14} /> Sondagens</Link>
-        <span className="muted">/</span>
-        <span className="mono muted">{f.codigo}</span>
-      </div>
-
-      <PageHeader
-        eyebrow={nomeProjecto ?? "Sondagem"}
-        titulo={f.nome ?? f.codigo}
-        sub={
-          <span className="row" style={{ gap: 10 }}>
-            <EstadoBadge estado={f.estado} />
-            <span className="row muted" style={{ gap: 5 }}><Mountain size={13} /> {rotuloEstado(f.tipo)}</span>
-            <span className="row muted" style={{ gap: 5 }}><Ruler size={13} /> {formatarMetros(f.profundidade_final)}</span>
-            <span className="row muted" style={{ gap: 5 }}><CalendarDays size={13} /> {formatarData(f.data_inicio)} — {formatarData(f.data_fim)}</span>
-          </span>
-        }
-        acoes={
-          <>
+      <div className="row" style={{ justifyContent: "space-between", padding: "2px 6px" }}>
+        <nav className="breadcrumb" aria-label="Caminho">
+          <Link to="/sondagens" className="row" style={{ gap: 5 }}><ArrowLeft size={14} /> Sondagens</Link>
+          <span>/</span>
+          {f.project_id && nomeProjecto && <><Link to={`/projectos/${f.project_id}`}>{f.projecto_codigo}</Link><span>/</span></>}
+          <span className="mono">{f.codigo}</span>
+        </nav>
+        <div className="page-actions">
             <button className="btn btn--secondary" onClick={() => navegar(`/amostras?projecto=${f.project_id}&novo=1`)}><FlaskConical size={15} /> Nova amostra</button>
             <button className="btn btn--secondary" disabled={aGerarFicha} onClick={() => void descarregarFicha("pdf")}><Download size={15} /> Ficha do furo (PDF)</button>
             <button className="btn btn--ghost" disabled={aGerarFicha} onClick={() => void descarregarFicha("docx")}>Word</button>
             {pode("drill_holes", "edit") && <button className="btn btn--primary" onClick={abrirEdicaoFuro}><Pencil size={15} /> Editar furo</button>}
-          </>
-        }
-      />
+        </div>
+      </div>
+
+      {/* Furo em destaque no bloco 3D do projecto + log gráfico */}
+      <div className="project-hero project-hero--furo">
+        {projectoFuro.dados ? (
+          <BlocoProjecto projecto={projectoFuro.dados} destaqueFuro={f.id}>
+            <span className="scene-card__eyebrow"><i />{nomeProjecto ?? "Sondagem"}</span>
+            <h1 className="scene-card__title">{f.nome ?? f.codigo}</h1>
+            <div className="row" style={{ gap: 10, marginTop: 10, fontSize: 12.5 }}>
+              <EstadoBadge estado={f.estado} />
+              <span className="row muted" style={{ gap: 5 }}><Mountain size={13} /> {rotuloEstado(f.tipo)}</span>
+            </div>
+            <div className="row muted" style={{ gap: 5, fontSize: 12.5, marginTop: 6 }}>
+              <CalendarDays size={13} /> {formatarData(f.data_inicio)} — {formatarData(f.data_fim)}
+            </div>
+            <div className="scene-card__big">{formatarMetros(f.profundidade_final)}<small>de {formatarMetros(f.profundidade_prevista)} previstos</small></div>
+            <div className="scene-stats">
+              <span className="scene-stat"><Ruler size={15} /> <span className="mono">{f.azimute ?? "—"}° / {f.inclinacao ?? "—"}°</span> azimute / inclinação</span>
+            </div>
+          </BlocoProjecto>
+        ) : (
+          <div className="scene-card" style={{ display: "grid", placeItems: "center" }}>
+            {projectoFuro.erro ? <span className="scene-note">{projectoFuro.erro}</span> : <Loading texto="A preparar a vista 3D…" />}
+          </div>
+        )}
+
+        <Card className="insight">
+          <div className="insight__head">
+            <span className="kpi__icon" style={{ width: 32, height: 32, borderRadius: 10 }}><Layers size={16} /></span>
+            <strong>Log gráfico</strong>
+            <span className="badge badge--plain badge--neutral mono">{formatarMetros(comprimento)}</span>
+          </div>
+          <div style={{ padding: "6px 14px 4px" }}>
+            {intervalos.dados && amostras.dados ? (
+              <LogGrafico
+                intervalos={intervalos.dados}
+                litologias={mapaLitologias}
+                amostras={amostrasItems}
+                comprimento={comprimento}
+                coberturaM={f.espessura_cobertura}
+                topoKimberlitoM={f.topo_kimberlito}
+                altura={430}
+              />
+            ) : <Loading texto="A carregar intervalos…" />}
+          </div>
+          <div className="scene-legend" style={{ margin: "4px 14px 14px", background: "var(--surface-2)", border: 0 }}>
+            <span><i style={{ background: "#c3d54a" }} />Zona mineralizada</span>
+            <span><i style={{ background: "#d4582b" }} />Recup. &lt; 80%</span>
+            <span><i style={{ background: "#c98f5a" }} />RQD &lt; 50%</span>
+            <span><i style={{ background: COR_AMOSTRA.analisada }} />Analisada</span>
+            <span><i style={{ background: COR_AMOSTRA.enviada }} />No laboratório</span>
+            <span><i style={{ background: COR_AMOSTRA.registada }} />Registada</span>
+          </div>
+        </Card>
+      </div>
 
       <div className="grid grid--kpis">
         <InfoBox rotulo="Profundidade final">{formatarMetros(f.profundidade_final)}</InfoBox>

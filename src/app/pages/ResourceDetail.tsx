@@ -12,9 +12,10 @@ import type {
   ApoioCategorias, ClassificacaoEstimativa, CurvaTonelagemTeor, Estimativa, Projecto, Table1,
 } from "@/app/services/types";
 import {
-  Badge, Card, CardBody, CardHead, DetailRow, ErrorBox, EstadoBadge, Field, Kpi, Loading, PageHeader, Tabs,
+  Badge, Card, CardBody, CardHead, DetailRow, ErrorBox, EstadoBadge, Field, Loading, Tabs,
 } from "@/app/components/ui";
 import { useToast } from "@/app/components/Toast";
+import { BlocoProjecto } from "@/app/components/BlocoProjecto";
 
 const ESTADOS_T1: { valor: string; rotulo: string; tom: "ok" | "warn" | "danger" | "neutral" }[] = [
   { valor: "cumpre", rotulo: "Cumpre", tom: "ok" },
@@ -33,6 +34,7 @@ export default function ResourceDetailPage() {
   const projecto = useFetch<Projecto | null>(
     () => (est.dados ? api.get(`/projects/${est.dados.project_id}`) : Promise.resolve(null)), [est.dados?.project_id]);
   const classif = useFetch<ClassificacaoEstimativa>(() => api.get(`/resources/${id}/classificacao`), [id]);
+  const apoioCat = useFetch<ApoioCategorias>(() => api.get("/resources/apoio/categorias"), []);
 
   if (est.erro) return <div className="page"><ErrorBox mensagem={est.erro} aoTentar={est.recarregar} /></div>;
   if (!est.dados) return <div className="page"><Loading texto="A carregar a estimativa…" /></div>;
@@ -42,29 +44,58 @@ export default function ResourceDetailPage() {
 
   return (
     <div className="page">
-      <PageHeader
-        eyebrow="Estimativa de recursos"
-        titulo={e.nome}
-        sub={<>{projecto.dados ? <Link to={`/projectos/${projecto.dados.id}`}>{projecto.dados.codigo} · {projecto.dados.nome}</Link> : "…"} · {e.dominio ? `domínio ${e.dominio} · ` : ""}referência {formatarData(e.data_referencia)}</>}
-        acoes={<>
+      <div className="row" style={{ justifyContent: "space-between", padding: "2px 6px" }}>
+        <nav className="breadcrumb" aria-label="Caminho">
+          <Link to={`/recursos${projecto.dados ? `?projecto=${projecto.dados.id}` : ""}`} className="row" style={{ gap: 5 }}><ArrowLeft size={14} /> Recursos</Link>
+          <span>/</span>
+          {projecto.dados && <><Link to={`/projectos/${projecto.dados.id}`}>{projecto.dados.codigo}</Link><span>/</span></>}
+          <span>{e.nome}</span>
+        </nav>
+        <div className="page-actions">
           <EstadoBadge estado={e.estado} />
           <Link className="btn btn--secondary btn--sm" to={`/recursos${projecto.dados ? `?projecto=${projecto.dados.id}` : ""}`}><ArrowLeft size={14} /> Voltar</Link>
-        </>}
-      />
+        </div>
+      </div>
 
-      <div className="grid grid--kpis">
-        <Kpi rotulo="Tonelagem" icone={<Calculator size={18} />} valor={formatarToneladas(e.tonelagem)} rodape={`${formatarNumero(e.volume_m3, 0)} m³ × ${e.densidade ?? "—"} t/m³`} />
-        <Kpi rotulo={diamante ? "Quilates contidos" : "Metal contido"} variante="accent" icone={<Gem size={18} />}
-          valor={formatarMetal(e.metal_contido, e.unidade_metal ?? "t", e.commodity)}
-          rodape={`Teor médio ${e.teor_medio ?? "—"} ${e.unidade_teor}${diamante && e.corte_inferior_mm ? ` · corte ${e.corte_inferior_mm} mm` : ""}`} />
-        {diamante ? (
-          <Kpi rotulo="Valor in situ" variante="info" icone={<TrendingUp size={18} />} valor={e.valor_usd_total != null ? `${formatarNumero(e.valor_usd_total / 1e6, 2)} M USD` : "—"}
-            rodape={e.valor_usd_t != null ? `${formatarNumero(e.valor_usd_t, 2)} USD/t · ${e.valor_usd_ct} USD/ct` : "Indique o valor médio (USD/ct)"} />
+      {/* Estimativa sobre o bloco 3D do projecto + classificação */}
+      <div className="project-hero">
+        {projecto.dados ? (
+          <BlocoProjecto projecto={projecto.dados}>
+            <span className="scene-card__eyebrow"><i />Estimativa de recursos</span>
+            <h1 className="scene-card__title">{e.nome}</h1>
+            <div className="row muted" style={{ gap: 6, fontSize: 12.5, marginTop: 10 }}>
+              <Link to={`/projectos/${projecto.dados.id}`}>{projecto.dados.codigo} · {projecto.dados.nome}</Link>
+              <span>· {e.dominio ? `domínio ${e.dominio} · ` : ""}referência {formatarData(e.data_referencia)}</span>
+            </div>
+            <div className="scene-card__big">{formatarToneladas(e.tonelagem)}<small>{formatarNumero(e.volume_m3, 0)} m³ × {e.densidade ?? "—"} t/m³</small></div>
+            <div className="scene-stats">
+              <span className="scene-stat"><Gem size={15} /> {formatarMetal(e.metal_contido, e.unidade_metal ?? "t", e.commodity)} · teor médio {e.teor_medio ?? "—"} {e.unidade_teor}</span>
+            </div>
+          </BlocoProjecto>
         ) : (
-          <Kpi rotulo="Teor de corte" variante="info" icone={<TrendingUp size={18} />} valor={e.teor_corte ?? "—"} unidade={e.unidade_teor} rodape="Só define o que entra na estimativa" />
+          <div className="scene-card" style={{ display: "grid", placeItems: "center" }}><Loading texto="A preparar a vista 3D…" /></div>
         )}
-        <Kpi rotulo="Classificação" variante="success" icone={<ShieldCheck size={18} />} valor={e.categoria ?? "—"}
-          rodape={e.categoria ? `${e.metodologia}${e.categoria_secundaria ? ` · ${e.metodologia_secundaria}: ${e.categoria_secundaria}` : ""}` : "Sem categoria atribuída"} />
+
+        <Card className="insight">
+          <div className="insight__head">
+            <span className="kpi__icon" style={{ width: 32, height: 32, borderRadius: 10 }}><ShieldCheck size={16} /></span>
+            <strong>Classificação</strong>
+            {e.metodologia && <Badge tom="teal" plain>{e.metodologia}</Badge>}
+          </div>
+          <EscadaCategorias categorias={e.metodologia ? apoioCat.dados?.categorias[e.metodologia] ?? [] : []} actual={e.categoria ?? null} />
+          {e.categoria_secundaria && (
+            <p className="muted" style={{ fontSize: 12, margin: "0 20px 6px" }}>{e.metodologia_secundaria}: <strong style={{ color: "var(--ink)" }}>{e.categoria_secundaria}</strong></p>
+          )}
+          <div className="stat-list">
+            <div className="stat-row"><span className="stat-row__icon"><Calculator size={16} /></span><div><span>Tonelagem</span><strong>{formatarToneladas(e.tonelagem)}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Gem size={16} /></span><div><span>{diamante ? "Quilates contidos" : "Metal contido"}</span><strong>{formatarMetal(e.metal_contido, e.unidade_metal ?? "t", e.commodity)}</strong><span>Teor médio {e.teor_medio ?? "—"} {e.unidade_teor}{diamante && e.corte_inferior_mm ? ` · corte ${e.corte_inferior_mm} mm` : ""}</span></div></div>
+            {diamante ? (
+              <div className="stat-row"><span className="stat-row__icon"><TrendingUp size={16} /></span><div><span>Valor in situ</span><strong>{e.valor_usd_total != null ? `${formatarNumero(e.valor_usd_total / 1e6, 2)} M USD` : "—"}</strong><span>{e.valor_usd_t != null ? `${formatarNumero(e.valor_usd_t, 2)} USD/t · ${e.valor_usd_ct} USD/ct` : "Indique o valor médio (USD/ct)"}</span></div></div>
+            ) : (
+              <div className="stat-row"><span className="stat-row__icon"><TrendingUp size={16} /></span><div><span>Teor de corte</span><strong>{e.teor_corte ?? "—"} {e.unidade_teor}</strong><span>Só define o que entra na estimativa</span></div></div>
+            )}
+          </div>
+        </Card>
       </div>
 
       {(classif.dados?.alertas ?? []).map((a) => (
@@ -424,6 +455,25 @@ function ModuloTable1({ est }: { est: Estimativa }) {
           </CardBody>
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Escada das categorias da metodologia (catálogo do servidor), com a categoria atribuída em destaque. */
+function EscadaCategorias({ categorias, actual }: { categorias: string[]; actual: string | null }) {
+  if (categorias.length === 0) {
+    return <p className="muted" style={{ fontSize: 12.5, margin: "8px 20px 12px" }}>{actual ? `Categoria: ${actual}` : "Sem categoria atribuída."}</p>;
+  }
+  const n = categorias.length;
+  return (
+    <div className="escada" role="list" aria-label="Categorias da metodologia">
+      {categorias.map((c, i) => (
+        <div key={c} role="listitem" className={`escada__degrau${c === actual ? " is-actual" : ""}`}
+          style={{ width: `${100 - (i * 46) / Math.max(1, n - 1)}%` }}>
+          <span>{c}</span>
+          {c === actual && <strong>esta estimativa</strong>}
+        </div>
+      ))}
     </div>
   );
 }

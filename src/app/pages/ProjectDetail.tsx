@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, CalendarDays, CheckCircle2, Compass, Cuboid, FlaskConical,
-  Gem, Layers, MapPin, Mountain, Pencil, Plus, Ruler, Trash2,
+  Gem, Layers, MapPin, Mountain, Pencil, Plus, Ruler, Target, Trash2,
 } from "lucide-react";
 import { api, mensagemErro } from "@/app/services/api";
 import { useAuth } from "@/app/services/auth";
@@ -23,12 +23,14 @@ import {
 import { opcoesMinerais, useCatalogo } from "@/app/services/catalogos";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
-  ErrorBox, EstadoBadge, Field, InfoBox, Loading, Modal, PageHeader, Progress, Tabs,
+  ErrorBox, EstadoBadge, Field, Loading, Modal, Progress, Tabs,
   type Coluna,
 } from "@/app/components/ui";
 import { EstadoAutomatico } from "@/app/components/campos";
 import { ProjectMap } from "@/app/components/ProjectMap";
 import { Cena3D } from "@/app/components/Cena3D";
+import { BlocoProjecto } from "@/app/components/BlocoProjecto";
+import { GaugeArco } from "@/app/components/charts";
 import { useToast } from "@/app/components/Toast";
 
 interface FormProjecto {
@@ -85,6 +87,7 @@ export default function ProjectDetailPage() {
     uid ? (membros.dados ?? []).find((m) => m.user_id === uid)?.nome ?? "Utilizador da empresa" : "Não atribuído";
 
   const p = projecto.dados;
+  const projectoNoMapa = useMemo(() => (p ? [p] : []), [p]);
   const i = ind.dados;
 
   function recarregarTudo() {
@@ -308,38 +311,60 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="page">
-      <div className="row" style={{ fontSize: 12.5 }}>
-        <Link to="/projectos" className="row muted" style={{ gap: 5 }}><ArrowLeft size={14} /> Projectos</Link>
-        <span className="muted">/</span>
-        <span className="mono muted">{p.codigo}</span>
+      <div className="row" style={{ justifyContent: "space-between", padding: "2px 6px" }}>
+        <nav className="breadcrumb" aria-label="Caminho">
+          <Link to="/projectos" className="row" style={{ gap: 5 }}><ArrowLeft size={14} /> Projectos</Link>
+          <span>/</span>
+          <span className="mono">{p.codigo}</span>
+        </nav>
+        <div className="page-actions">
+          <button className="btn btn--secondary" onClick={() => navegar(`/sondagens?projecto=${p.id}&novo=1`)}><Mountain size={15} /> Nova sondagem</button>
+          <button className="btn btn--secondary" onClick={() => navegar(`/amostras?projecto=${p.id}&novo=1`)}><FlaskConical size={15} /> Nova amostra</button>
+          {pode("projects", "edit") && <button className="btn btn--primary" onClick={abrirEdicao}><Pencil size={15} /> Editar</button>}
+        </div>
       </div>
 
-      <PageHeader
-        eyebrow={`${p.pais}${p.provincia ? ` · ${p.provincia}` : ""}`}
-        titulo={p.nome}
-        sub={
-          <span className="row" style={{ gap: 10 }}>
+      {/* Cena do projecto: bloco 3D com concessão, furos, litologia e alvos */}
+      <div className="project-hero">
+        <BlocoProjecto projecto={p} alvos={alvos.dados?.items ?? null}>
+          <span className="scene-card__eyebrow"><i />{`${p.pais}${p.provincia ? ` · ${p.provincia}` : ""}`}</span>
+          <h1 className="scene-card__title">{p.nome}</h1>
+          <div className="row" style={{ gap: 10, marginTop: 10, fontSize: 12.5 }}>
             <EstadoBadge estado={p.estado} />
             <span className="row muted" style={{ gap: 5 }}><MapPin size={13} /> {p.municipio ?? p.provincia ?? "Localização não indicada"}</span>
-            <span className="row muted" style={{ gap: 5 }}><CalendarDays size={13} /> {formatarData(p.data_inicio)} — {formatarData(p.data_fim)}</span>
-          </span>
-        }
-        acoes={
-          <>
-            <button className="btn btn--secondary" onClick={() => navegar(`/sondagens?projecto=${p.id}&novo=1`)}><Mountain size={15} /> Nova sondagem</button>
-            <button className="btn btn--secondary" onClick={() => navegar(`/amostras?projecto=${p.id}&novo=1`)}><FlaskConical size={15} /> Nova amostra</button>
-            {pode("projects", "edit") && <button className="btn btn--primary" onClick={abrirEdicao}><Pencil size={15} /> Editar</button>}
-          </>
-        }
-      />
+          </div>
+          <div className="row muted" style={{ gap: 5, fontSize: 12.5, marginTop: 6 }}>
+            <CalendarDays size={13} /> {formatarData(p.data_inicio)} — {formatarData(p.data_fim)}
+          </div>
+          <div className="scene-card__big">
+            {i ? formatarMetros(i.metros_perfurados) : "…"}<small>perfurados</small>
+          </div>
+          <div className="scene-stats">
+            <span className="scene-stat"><Gem size={15} /> {p.mineral ?? "Sem mineral"}{p.concessao ? ` · ${p.concessao}` : ""}</span>
+            <span className="scene-stat"><Target size={15} /> {formatarNumero(alvos.dados?.total ?? 0)} alvo(s)</span>
+          </div>
+        </BlocoProjecto>
 
-      <div className="grid grid--kpis">
-        <InfoBox rotulo="Área do projecto">{formatarArea(p.area_km2)}</InfoBox>
-        <InfoBox rotulo="Sondagens">{formatarNumero(furos.dados?.total ?? 0)}</InfoBox>
-        <InfoBox rotulo="Amostras">{i ? formatarNumero(i.amostras) : "…"}</InfoBox>
-        <InfoBox rotulo="Modelos 3D">{formatarNumero(modelos.dados?.total ?? 0)}</InfoBox>
-        <InfoBox rotulo="Tonelagem estimada">{i ? formatarToneladas(i.tonelagem_total) : "…"}</InfoBox>
-        <InfoBox rotulo="Metal contido">{i ? formatarMetalPorCommodity(i.metal_por_commodity) : "…"}</InfoBox>
+        <Card className="insight">
+          <div className="insight__head">
+            <span className="kpi__icon" style={{ width: 32, height: 32, borderRadius: 10 }}><Ruler size={16} /></span>
+            <strong>Avanço do projecto</strong>
+          </div>
+          <GaugeArco
+            valor={i?.plano_execucao?.metros_pct != null
+              ? i.plano_execucao.metros_pct
+              : i && i.sondagens > 0 ? percentagem(i.sondagens_concluidas, i.sondagens) : null}
+            rotulo={i?.plano_execucao?.metros_pct != null ? "dos metros planeados executados" : "das sondagens concluídas"}
+          />
+          <div className="stat-list">
+            <div className="stat-row"><span className="stat-row__icon"><Compass size={16} /></span><div><span>Área do projecto</span><strong>{formatarArea(p.area_km2)}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Mountain size={16} /></span><div><span>Sondagens</span><strong>{formatarNumero(furos.dados?.total ?? 0)}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><FlaskConical size={16} /></span><div><span>Amostras</span><strong>{i ? formatarNumero(i.amostras) : "…"}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Cuboid size={16} /></span><div><span>Modelos 3D</span><strong>{formatarNumero(modelos.dados?.total ?? 0)}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Layers size={16} /></span><div><span>Tonelagem estimada</span><strong>{i ? formatarToneladas(i.tonelagem_total) : "…"}</strong></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Gem size={16} /></span><div><span>Metal contido</span><strong>{i ? formatarMetalPorCommodity(i.metal_por_commodity) : "…"}</strong></div></div>
+          </div>
+        </Card>
       </div>
 
       <Tabs
@@ -452,15 +477,15 @@ export default function ProjectDetailPage() {
               <CardHead
                 titulo="Localização"
                 hint={p.geometria?.type === "Polygon" || p.geometria?.type === "MultiPolygon"
-                  ? `Polígono da concessão${p.sistema_coordenadas ? ` · origem ${p.sistema_coordenadas}` : ""}`
-                  : "Sem polígono da concessão"}
+                  ? `Polígono da concessão${p.sistema_coordenadas ? ` · origem ${p.sistema_coordenadas}` : ""} · furos, alvos e sub-áreas nas posições reais`
+                  : "Sem polígono da concessão · posição pelos furos e alvos com coordenadas"}
                 acoes={pode("projects", "edit") && (
                   <button className="btn btn--secondary btn--sm" onClick={() => { setPoligono(null); setErroForm(""); setModalPoligono(true); }}>
                     <MapPin size={14} /> Importar polígono
                   </button>
                 )}
               />
-              <ProjectMap projetos={[p]} alvos={alvos.dados?.items ?? []} altura={300} />
+              <ProjectMap projetos={projectoNoMapa} alvos={alvos.dados?.items} furos={furos.dados?.items} areas={areas.dados ?? undefined} altura={420} />
             </Card>
             <Card>
               <CardHead titulo="Litologias da empresa" hint={`${litologias.dados?.length ?? 0} tipo(s) registados`} />

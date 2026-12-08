@@ -14,8 +14,9 @@ import {
 import { Cena3D } from "@/app/components/Cena3D";
 import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, DataTable, DetailRow, EmptyState,
-  ErrorBox, EstadoBadge, Field, InfoBox, Kpi, Loading, Modal, PageHeader, Tabs, type Coluna,
+  ErrorBox, EstadoBadge, Field, InfoBox, Loading, Modal, PageHeader, Tabs, type Coluna,
 } from "@/app/components/ui";
+import { GaugeArco } from "@/app/components/charts";
 import { SeletorCor } from "@/app/components/campos";
 import { useToast } from "@/app/components/Toast";
 
@@ -453,11 +454,31 @@ export default function ModelDetailPage() {
         acoes={<EstadoBadge estado={m.estado} />}
       />
 
-      <div className="grid grid--kpis">
-        <Kpi rotulo="Versão actual" valor={`v${m.versao_actual}`} icone={<Cuboid size={18} />} rodape="Última versão registada" />
-        <Kpi rotulo="Domínios" valor={listaDominios.length} icone={<Layers size={18} />} variante="accent" rodape="Unidades geológicas definidas" />
-        <Kpi rotulo="Versões" valor={listaVersoes.length} icone={<FileText size={18} />} variante="info" rodape="Histórico de ficheiros" />
-        <Kpi rotulo="Validadas" valor={listaVersoes.filter((item) => item.estado === "validado").length} icone={<CheckCircle2 size={18} />} variante="success" rodape="Versões aprovadas" />
+      {/* Sólidos da versão actual sobre os furos + resumo do modelo */}
+      <div className="project-hero">
+        <Card flush>
+          <CardHead titulo="Visualizador 3D" hint={`Sólidos da versão actual (v${m.versao_actual}) sobre os furos do projecto`} />
+          <div style={{ padding: "0 14px 14px" }}>
+            <Cena3D projectId={m.project_id} modelId={m.id} versao={`${m.versao_actual}-${vistaTick}`} altura={500} />
+          </div>
+        </Card>
+        <Card className="insight">
+          <div className="insight__head">
+            <span className="kpi__icon" style={{ width: 32, height: 32, borderRadius: 10 }}><Cuboid size={16} /></span>
+            <strong>Resumo do modelo</strong>
+            <Badge tom="teal" plain>v{m.versao_actual}</Badge>
+          </div>
+          <GaugeArco
+            valor={listaVersoes.length ? (listaVersoes.filter((item) => item.estado === "validado").length / listaVersoes.length) * 100 : null}
+            rotulo="das versões validadas"
+          />
+          <div className="stat-list">
+            <div className="stat-row"><span className="stat-row__icon"><Cuboid size={16} /></span><div><span>Versão actual</span><strong>v{m.versao_actual}</strong><span>Última versão registada</span></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><Layers size={16} /></span><div><span>Domínios</span><strong>{listaDominios.length}</strong><span>Unidades geológicas definidas</span></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><FileText size={16} /></span><div><span>Versões</span><strong>{listaVersoes.length}</strong><span>Histórico de ficheiros</span></div></div>
+            <div className="stat-row"><span className="stat-row__icon"><CheckCircle2 size={16} /></span><div><span>Validadas</span><strong>{listaVersoes.filter((item) => item.estado === "validado").length}</strong><span>Versões aprovadas</span></div></div>
+          </div>
+        </Card>
       </div>
 
       <div className="grid grid--detail">
@@ -554,12 +575,6 @@ export default function ModelDetailPage() {
             </CardBody>
           </Card>
 
-          <Card>
-            <CardHead titulo="Visualizador 3D" hint={`Sólidos da versão actual (v${m.versao_actual}) sobre os furos do projecto`} />
-            <CardBody>
-              <Cena3D projectId={m.project_id} modelId={m.id} versao={`${m.versao_actual}-${vistaTick}`} altura={460} />
-            </CardBody>
-          </Card>
         </div>
 
         <div className="stack">

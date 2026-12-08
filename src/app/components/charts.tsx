@@ -263,3 +263,119 @@ export function Gauge({
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ medidor em arco (M3, com marcas) */
+export function GaugeArco({
+  valor,
+  rotulo,
+  sufixo = "%",
+}: {
+  /** 0–100 */
+  valor: number | null;
+  rotulo: string;
+  sufixo?: string;
+}) {
+  const id = useId().replace(/:/g, "");
+  const v = valor === null ? 0 : Math.max(0, Math.min(100, valor));
+  const raio = 84;
+  const cx = 110;
+  const cy = 102;
+  const ponto = (pct: number, r = raio) => {
+    const a = Math.PI * (1 - pct / 100);
+    return [cx + r * Math.cos(a), cy - r * Math.sin(a)] as const;
+  };
+  const [fx, fy] = ponto(v);
+  const arco = (de: number, ate: number) => {
+    const [x1, y1] = ponto(de);
+    const [x2, y2] = ponto(ate);
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${raio} ${raio} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  };
+  return (
+    <div className="gauge-arc">
+      <svg viewBox="0 0 220 118" role="img" aria-label={`${rotulo}: ${valor === null ? "sem dados" : `${Math.round(v)}${sufixo}`}`}>
+        <defs>
+          <linearGradient id={`g-${id}`} x1="0" x2="1">
+            <stop offset="0" stopColor="#6f8f2f" />
+            <stop offset="1" stopColor="#c3d54a" />
+          </linearGradient>
+        </defs>
+        {Array.from({ length: 41 }, (_, i) => {
+          const [x1, y1] = ponto(i * 2.5, raio + 12);
+          const [x2, y2] = ponto(i * 2.5, raio + (i % 4 === 0 ? 20 : 16));
+          return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: "var(--line-strong)" }} strokeWidth={i % 4 === 0 ? 1.6 : 1} strokeLinecap="round" />;
+        })}
+        <path d={arco(0, 100)} fill="none" style={{ stroke: "var(--surface-3)" }} strokeWidth="14" strokeLinecap="round" />
+        {v > 0 && <path d={arco(0, v)} fill="none" stroke={`url(#g-${id})`} strokeWidth="14" strokeLinecap="round" />}
+        {valor !== null && (
+          <>
+            <circle cx={fx} cy={fy} r="9" style={{ fill: "var(--surface)" }} stroke="#3c5a27" strokeWidth="3" />
+            <circle cx={fx} cy={fy} r="3" fill="#3c5a27" />
+          </>
+        )}
+      </svg>
+      <div className="gauge-arc__value" style={{ marginTop: -54 }}>{valor === null ? "—" : `${Math.round(v)}${sufixo}`}</div>
+      <div className="gauge-arc__label">{rotulo}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ curva com pico em destaque */
+export function CurvaPico({
+  rotulos,
+  valores,
+  formatarValor = (v: number) => String(v),
+  altura = 170,
+}: {
+  rotulos: string[];
+  valores: number[];
+  formatarValor?: (valor: number) => string;
+  altura?: number;
+}) {
+  const id = useId().replace(/:/g, "");
+  const largura = 360;
+  const m = { topo: 30, fundo: 24, lado: 10 };
+  const n = valores.length;
+  if (n === 0) return null;
+  const max = Math.max(...valores, 1);
+  const x = (i: number) => m.lado + (n <= 1 ? (largura - 2 * m.lado) / 2 : (i / (n - 1)) * (largura - 2 * m.lado));
+  const y = (v: number) => m.topo + (altura - m.topo - m.fundo) * (1 - v / max);
+  const pts = valores.map((v, i) => [x(i), y(v)] as const);
+  // curva suave (Catmull-Rom → Bézier)
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] ?? p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  const base = altura - m.fundo;
+  const area = `${d} L${pts[n - 1][0]} ${base} L${pts[0][0]} ${base} Z`;
+  const ip = valores.indexOf(Math.max(...valores));
+  const [px, py] = pts[ip];
+  const passoRotulo = Math.max(1, Math.ceil(n / 6));
+  return (
+    <svg className="peak-chart" viewBox={`0 0 ${largura} ${altura}`} role="img" aria-label={`Máximo ${formatarValor(valores[ip])} em ${rotulos[ip]}`}>
+      <defs>
+        <linearGradient id={`c-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c3d54a" stopOpacity=".55" />
+          <stop offset="1" stopColor="#c3d54a" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <line x1={m.lado} x2={largura - m.lado} y1={base} y2={base} style={{ stroke: "var(--line)" }} />
+      <path d={area} fill={`url(#c-${id})`} />
+      <path d={d} fill="none" stroke="#8fa93a" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1={px} x2={px} y1={py} y2={base} stroke="#d4582b" strokeWidth="1.6" />
+      <circle cx={px} cy={py} r="5" fill="#d4582b" style={{ stroke: "var(--surface)" }} strokeWidth="2.5" />
+      <g transform={`translate(${Math.min(Math.max(px, 40), largura - 40)} ${Math.max(py - 16, 12)})`}>
+        <rect x="-34" y="-11" width="68" height="20" rx="10" fill="#d4582b" />
+        <text textAnchor="middle" y="3.5" fill="#fff" style={{ font: "800 10px var(--font)" }}>{formatarValor(valores[ip])}</text>
+      </g>
+      {rotulos.map((r, i) => (i % passoRotulo === 0 || i === ip) && (
+        <text key={i} x={x(i)} y={altura - 6} textAnchor="middle" style={{ fill: i === ip ? "var(--ink)" : "var(--muted)", font: `${i === ip ? 800 : 600} 10px var(--font)` }}>{r}</text>
+      ))}
+    </svg>
+  );
+}

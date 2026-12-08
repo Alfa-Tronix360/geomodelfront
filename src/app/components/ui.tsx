@@ -10,10 +10,12 @@ export function BrandMark({ tamanho = 42 }: { tamanho?: number }) {
   return (
     <span className="brand-mark" style={{ width: tamanho, height: tamanho }} aria-hidden>
       <svg viewBox="0 0 64 64" fill="none">
-        <path d="M32 9 51 20v24L32 55 13 44V20z" stroke="#2dd4bf" strokeWidth="3" />
-        <path d="M32 17 44 24v16l-12 7-12-7V24z" fill="#14b8a6" fillOpacity=".22" />
-        <path d="M20 38c6-9 9 5 15-4s6-4 9-8" stroke="#f59e0b" strokeWidth="3" strokeLinecap="round" />
-        <circle cx="44" cy="26" r="2.6" fill="#f59e0b" />
+        {/* bloco de terreno em perspectiva com um furo: a marca da plataforma */}
+        <path d="M32 8 54 20 32 32 10 20z" fill="#fff" fillOpacity=".95" />
+        <path d="M10 20v20l22 12V32z" fill="#fff" fillOpacity=".55" />
+        <path d="M54 20v20L32 52V32z" fill="#fff" fillOpacity=".75" />
+        <path d="M30 14v22" stroke="#1d261a" strokeWidth="3.2" strokeLinecap="round" />
+        <circle cx="30" cy="38" r="3.4" fill="#c3d54a" stroke="#1d261a" strokeWidth="1.6" />
       </svg>
     </span>
   );

@@ -14,6 +14,7 @@ import {
   Badge, Card, CardBody, CardHead, ConfirmDialog, EmptyState, ErrorBox, EstadoBadge,
   Field, Loading, Modal, PageHeader, Pagination, SearchInput,
 } from "@/app/components/ui";
+import { MiniBloco } from "@/app/components/MiniBloco";
 import { EstadoAutomatico } from "@/app/components/campos";
 import { ProjectMap } from "@/app/components/ProjectMap";
 import { useToast } from "@/app/components/Toast";
@@ -285,7 +286,10 @@ export default function ProjectsPage() {
                   onClick={() => navegar(`/projectos/${projeto.id}`)}
                   style={{ cursor: "pointer" }}
                 >
-                  <div className="project-card__band" style={{ background: `linear-gradient(90deg, ${corMineral(projeto.mineral)}, var(--accent))` }} />
+                  <div className="project-card__art">
+                    <MiniBloco geometria={projeto.geometria} cor={corMineral(projeto.mineral)} />
+                    <span className="project-card__chip"><i style={{ background: corMineral(projeto.mineral) }} />{projeto.mineral ?? "Sem mineral"}</span>
+                  </div>
                   <div className="project-card__body">
                     <div className="project-card__top">
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -348,7 +352,7 @@ export default function ProjectsPage() {
             <div className="stack">
               <Card flush>
                 <CardHead titulo="Distribuição geográfica" hint="Polígono da concessão; projectos sem polígono aparecem distribuídos" />
-                <ProjectMap projetos={items} altura={300} />
+                <ProjectMap projetos={dados?.items} altura={380} />
               </Card>
               <Card>
                 <CardHead titulo="Resumo da selecção" hint="Indicadores da página actual" />

@@ -17,6 +17,7 @@ import {
   EstadoBadge, Field, Kpi, Loading, Modal, PageHeader, Pagination, SearchInput,
   type Coluna,
 } from "@/app/components/ui";
+import { BarraProfundidade, GlifoOrientacao } from "@/app/components/glifos";
 import { EstadoAutomatico } from "@/app/components/campos";
 import { useToast } from "@/app/components/Toast";
 import { errosCampo } from "@/app/services/errosCampo";
@@ -338,6 +339,7 @@ export default function DrillHolesPage() {
         <div>
           <div className="table__primary">{formatarMetros(furo.profundidade_final)}</div>
           <div className="table__secondary">prev. {formatarMetros(furo.profundidade_prevista)}</div>
+          <BarraProfundidade final={furo.profundidade_final} prevista={furo.profundidade_prevista} />
           {(furo.avisos ?? []).length > 0 && (
             <div className="table__secondary" style={{ color: "var(--warning)" }} title={furo.avisos?.join("\n")}>⚠ aprofundado</div>
           )}
@@ -348,8 +350,9 @@ export default function DrillHolesPage() {
       chave: "orientacao",
       cabecalho: "Orientação",
       render: (furo) => (
-        <span className="mono muted">
-          {furo.azimute ?? "—"}° / {furo.inclinacao ?? "—"}°
+        <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+          <GlifoOrientacao azimute={furo.azimute} inclinacao={furo.inclinacao} />
+          <span className="mono muted">{furo.azimute ?? "—"}° / {furo.inclinacao ?? "—"}°</span>
         </span>
       ),
     },
