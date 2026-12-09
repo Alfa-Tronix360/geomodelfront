@@ -212,7 +212,7 @@ export default function DashboardPage() {
                 acoes={<Link className="btn btn--ghost btn--sm btn--icon" to="/projectos" aria-label="Abrir projectos"><ArrowUpRight size={15} /></Link>}
               />
               <div className="mini-map" style={{ flex: 1 }}>
-                <ProjectMap projetos={projetos?.items} altura={260} />
+                <ProjectMap projetos={projetos?.items} altura={260} carregarPontos />
               </div>
             </Card>
 
@@ -455,7 +455,7 @@ export default function DashboardPage() {
                 hint="Distribuição territorial e commodity principal"
                 acoes={<Link className="btn btn--secondary btn--sm" to="/projectos">Abrir projectos <ArrowUpRight size={14} /></Link>}
               />
-              <ProjectMap projetos={projetos?.items} altura={380} />
+              <ProjectMap projetos={projetos?.items} altura={380} carregarPontos />
             </Card>
 
             <div className="stack">

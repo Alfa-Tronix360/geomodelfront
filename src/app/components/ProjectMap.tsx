@@ -7,7 +7,7 @@
  */
 import { lazy, Suspense, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Alvo, AreaProjecto, Furo, ItemCatalogo, Projecto } from "@/app/services/types";
+import type { Alvo, AreaProjecto, Furo, ItemCatalogo, Pagina, Projecto } from "@/app/services/types";
 import { api } from "@/app/services/api";
 import { useFetch } from "@/app/services/useFetch";
 import { fusoDoTexto, hemisferioDeEpsg, utmParaGeo, zonaDeEpsg } from "@/app/services/coordenadas";
@@ -23,6 +23,8 @@ interface Props {
   furos?: Furo[];
   areas?: AreaProjecto[];
   altura?: number;
+  /** Vista de vários projectos: o próprio mapa carrega os furos e alvos da empresa (filtrados aos projectos mostrados). */
+  carregarPontos?: boolean;
 }
 
 const VAZIO: never[] = [];
@@ -64,8 +66,27 @@ function furosComPosicao(furos: Furo[], projetos: Projecto[], catalogo: ItemCata
   return resultado;
 }
 
-export function ProjectMap({ projetos = VAZIO, alvos = VAZIO, furos = VAZIO, areas = VAZIO, altura = 340 }: Props) {
+export function ProjectMap({
+  projetos = VAZIO, alvos: alvosDados = VAZIO, furos: furosDados = VAZIO, areas = VAZIO, altura = 340, carregarPontos = false,
+}: Props) {
   const navegar = useNavigate();
+  const furosEmpresa = useFetch<Pagina<Furo> | null>(
+    () => (carregarPontos ? api.get<Pagina<Furo>>("/drill-holes?limit=100").catch(() => null) : Promise.resolve(null)),
+    [carregarPontos],
+  );
+  const alvosEmpresa = useFetch<Pagina<Alvo> | null>(
+    () => (carregarPontos ? api.get<Pagina<Alvo>>("/targets?limit=500").catch(() => null) : Promise.resolve(null)),
+    [carregarPontos],
+  );
+  const idsProjectos = useMemo(() => new Set(projetos.map((p) => p.id)), [projetos]);
+  const furos = useMemo(
+    () => (carregarPontos ? (furosEmpresa.dados?.items ?? VAZIO).filter((f) => idsProjectos.has(f.project_id)) : furosDados),
+    [carregarPontos, furosEmpresa.dados, furosDados, idsProjectos],
+  );
+  const alvos = useMemo(
+    () => (carregarPontos ? (alvosEmpresa.dados?.items ?? VAZIO).filter((a) => idsProjectos.has(a.project_id)) : alvosDados),
+    [carregarPontos, alvosEmpresa.dados, alvosDados, idsProjectos],
+  );
   const abrirProjecto = useCallback((id: string) => navegar(`/projectos/${id}`), [navegar]);
   const abrirFuro = useCallback((id: string) => navegar(`/sondagens/${id}`), [navegar]);
 
@@ -81,7 +102,14 @@ export function ProjectMap({ projetos = VAZIO, alvos = VAZIO, furos = VAZIO, are
   );
 
   const comPoligono = projetos.filter((p) => p.geometria?.coordinates).length;
-  const semPoligono = projetos.length - comPoligono;
+  // um projecto fica localizado pelo polígono ou por qualquer furo/alvo com coordenadas
+  const localizados = new Set([
+    ...projetos.filter((p) => p.geometria?.coordinates).map((p) => p.id),
+    ...furosNoMapa.map((f) => f.project_id),
+    ...alvos.filter((a) => a.latitude !== null && a.longitude !== null).map((a) => a.project_id),
+  ]);
+  const semLocalizacao = projetos.filter((p) => !localizados.has(p.id)).length;
+  const aCarregar = sistemas.carregando || furosEmpresa.carregando || alvosEmpresa.carregando;
   const furosComCoord = furosNoMapa.length;
   const furosSemCoord = furos.length - furosComCoord;
   const alvosComCoord = alvos.filter((a) => (a.latitude !== null && a.longitude !== null) || a.contorno).length;
@@ -98,12 +126,15 @@ export function ProjectMap({ projetos = VAZIO, alvos = VAZIO, furos = VAZIO, are
           {projetos.length === 1
             ? [comPoligono ? "concessão" : "sem polígono da concessão",
                furosComCoord ? `${furosComCoord} sondagem(ns)` : null,
-               furosSemCoord > 0 && !sistemas.carregando ? `${furosSemCoord} sem coordenadas` : null,
+               furosSemCoord > 0 && !aCarregar ? `${furosSemCoord} sem coordenadas` : null,
                alvosComCoord ? `${alvosComCoord} alvo(s)` : null].filter(Boolean).join(" · ")
-            : `${comPoligono} de ${projetos.length} projecto(s) com polígono${semPoligono ? ` · ${semPoligono} sem localização` : ""}`}
+            : [`${projetos.length - semLocalizacao} de ${projetos.length} projecto(s) no mapa`,
+               furosComCoord ? `${furosComCoord} sondagem(ns)` : null,
+               comPoligono ? `${comPoligono} com polígono` : null,
+               semLocalizacao && !aCarregar ? `${semLocalizacao} sem localização` : null].filter(Boolean).join(" · ")}
         </span>
       </div>
-      {nadaParaMostrar && !sistemas.carregando && (
+      {nadaParaMostrar && !aCarregar && (
         <div className="map-card__aviso">
           Sem coordenadas para localizar{projetos.length === 1 ? " este projecto" : " os projectos"}: importe o polígono da concessão
           ou registe nas sondagens a latitude/longitude (ou X/Y com o sistema de coordenadas).

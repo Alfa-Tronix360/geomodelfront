@@ -352,7 +352,7 @@ export default function ProjectsPage() {
             <div className="stack">
               <Card flush>
                 <CardHead titulo="Distribuição geográfica" hint="Polígono da concessão; projectos sem polígono aparecem distribuídos" />
-                <ProjectMap projetos={dados?.items} altura={380} />
+                <ProjectMap projetos={dados?.items} altura={380} carregarPontos />
               </Card>
               <Card>
                 <CardHead titulo="Resumo da selecção" hint="Indicadores da página actual" />
