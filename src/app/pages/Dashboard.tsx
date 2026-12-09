@@ -10,7 +10,7 @@ import { useFetch } from "@/app/services/useFetch";
 import type { Auditoria, CenaProjecto, Dashboard, Pagina, Projecto } from "@/app/services/types";
 import {
   formatarArea, formatarData, formatarMetalPorCommodity, formatarMetros, formatarNumero,
-  formatarToneladas, percentagem, rotuloAccao, rotuloEntidade, rotuloEstado, tempoRelativo,
+  formatarToneladas, percentagem, rotuloAccao, rotuloMes, rotuloEntidade, rotuloEstado, tempoRelativo,
 } from "@/app/services/format";
 import { Badge, Card, CardBody, CardHead, EmptyState, ErrorBox, EstadoBadge, Kpi, Loading, PageHeader } from "@/app/components/ui";
 import { BarList, CurvaPico, Donut, GaugeArco } from "@/app/components/charts";
@@ -598,12 +598,6 @@ export default function DashboardPage() {
   );
 }
 
-const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-
-function rotuloMes(chave: string): string {
-  const [ano, mes] = chave.split("-");
-  return `${MESES_CURTOS[Number(mes) - 1] ?? mes} ${ano.slice(2)}`;
-}
 
 function InfoMini({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (

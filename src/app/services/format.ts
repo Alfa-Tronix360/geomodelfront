@@ -271,3 +271,11 @@ export function hojeISO(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** "2026-03" → "mar 26". */
+export function rotuloMes(chave: string): string {
+  const [ano = "", mes = ""] = chave.split("-");
+  return `${MESES_CURTOS[Number(mes) - 1] ?? mes} ${ano.slice(2)}`;
+}

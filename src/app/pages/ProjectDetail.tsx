@@ -28,6 +28,7 @@ import {
 } from "@/app/components/ui";
 import { EstadoAutomatico } from "@/app/components/campos";
 import { ProjectMap } from "@/app/components/ProjectMap";
+import { PainelProjecto } from "@/app/components/PainelProjecto";
 import { Cena3D } from "@/app/components/Cena3D";
 import { BlocoProjecto } from "@/app/components/BlocoProjecto";
 import { GaugeArco } from "@/app/components/charts";
@@ -288,7 +289,7 @@ export default function ProjectDetailPage() {
               <CheckCircle2 size={14} />
             </button>
           )}
-          <button className="btn btn--ghost btn--sm" onClick={() => navegar("/recursos")}>
+          <button className="btn btn--ghost btn--sm" title="Abrir estimativa" onClick={() => navegar(`/recursos/${r.id}`)}>
             <ArrowUpRight size={14} />
           </button>
         </div>
@@ -478,7 +479,7 @@ export default function ProjectDetailPage() {
                 titulo="Localização"
                 hint={p.geometria?.type === "Polygon" || p.geometria?.type === "MultiPolygon"
                   ? `Polígono da concessão${p.sistema_coordenadas ? ` · origem ${p.sistema_coordenadas}` : ""} · furos, alvos e sub-áreas nas posições reais`
-                  : "Sem polígono da concessão · posição pelos furos e alvos com coordenadas"}
+                  : "Sem polígono da concessão · um ponto por sondagem, nas coordenadas de cada furo"}
                 acoes={pode("projects", "edit") && (
                   <button className="btn btn--secondary btn--sm" onClick={() => { setPoligono(null); setErroForm(""); setModalPoligono(true); }}>
                     <MapPin size={14} /> Importar polígono
@@ -507,6 +508,10 @@ export default function ProjectDetailPage() {
           </div>
         </div>
       )}
+
+      {aba === "resumo" && (ind.erro && !i
+        ? <ErrorBox mensagem={ind.erro} aoTentar={ind.recarregar} />
+        : <PainelProjecto projectId={p.id} ind={i} />)}
 
       {aba === "areas" && (
         <Card flush>
@@ -608,7 +613,9 @@ export default function ProjectDetailPage() {
             hint={`${modelos.dados?.total ?? 0} modelo(s)`}
             acoes={<button className="btn btn--primary btn--sm" onClick={() => navegar(`/modelos?projecto=${p.id}&novo=1`)}><Plus size={14} /> Novo modelo</button>}
           />
-          {(modelos.dados?.items.length ?? 0) === 0 ? (
+          {modelos.erro ? (
+            <CardBody><ErrorBox mensagem={modelos.erro} aoTentar={modelos.recarregar} /></CardBody>
+          ) : (modelos.dados?.items.length ?? 0) === 0 ? (
             <EmptyState titulo="Sem modelos" descricao="Crie um modelo para organizar domínios e versões." icone={<Cuboid size={24} />} />
           ) : (
             <div className="project-grid" style={{ padding: 16 }}>
